@@ -26,7 +26,7 @@
     </div>
 
     <!-- Menu Główne -->
-    <div id="menu-screen" style="display: none;">
+    <div id="menu-screen" class="screen hidden">
         <div class="menu-box">
             <h1>Witaj, <span id="current-user"></span></h1>
             <div class="menu-grid">
@@ -40,7 +40,7 @@
     </div>
 
     <!-- Matchmaking -->
-    <div id="loading-screen" style="display: none;">
+    <div id="loading-screen" class="screen hidden">
         <div class="loader-box">
             <h2>Wyszukiwanie przeciwnika...</h2>
             <div class="spinner"></div>
@@ -48,10 +48,19 @@
         </div>
     </div>
 
+    <!-- Game Over -->
+    <div id="game-over-screen" class="screen hidden">
+        <div class="menu-box">
+            <h1 id="game-result-title">KONIEC GRY</h1>
+            <p id="game-result-msg"></p>
+            <button id="back-to-lobby-btn" class="primary">WRÓĆ DO LOBBY</button>
+        </div>
+    </div>
+
     <!-- Gra -->
-    <div id="game-container" style="display: none;">
+    <div id="game-container" class="hidden">
         <div id="ui-overlay">
-            <div id="score-board">Wynik: <span id="score">0</span></div>
+            <div id="score-board">HP: <span id="hp-display">50</span> / 50</div>
             <div id="players-count">Pokój: 1v1</div>
         </div>
         <canvas id="gameCanvas"></canvas>
