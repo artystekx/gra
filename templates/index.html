@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AwerGame - Szynek Poland 1.0 Version</title>
+    <title>AwerGame 1.0 BETA</title>
     <link rel="stylesheet" href="style.css">
     <script src="/socket.io/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
@@ -25,18 +25,38 @@
         </div>
     </div>
 
+    <!-- Menu Główne -->
+    <div id="menu-screen" style="display: none;">
+        <div class="menu-box">
+            <h1>Witaj, <span id="current-user"></span></h1>
+            <div class="menu-grid">
+                <button id="play-btn" class="primary">ZAGRAJ (1v1)</button>
+                <button disabled>SKLEP (wkrótce)</button>
+                <button disabled>POSTACIE (wkrótce)</button>
+                <button disabled>STATYSTYKI (wkrótce)</button>
+                <button id="logout-btn" class="danger">WYLOGUJ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Matchmaking -->
+    <div id="loading-screen" style="display: none;">
+        <div class="loader-box">
+            <h2>Wyszukiwanie przeciwnika...</h2>
+            <div class="spinner"></div>
+            <p>Jeśli nikt nie dołączy w ciągu 30s, zagrasz z AI.</p>
+        </div>
+    </div>
+
     <!-- Gra -->
     <div id="game-container" style="display: none;">
         <div id="ui-overlay">
-            <div id="score-board">Twój wynik: <span id="score">0</span></div>
-            <div id="players-count">Graczy: <span id="count">0</span></div>
-            <div id="player-name">Zalogowany jako: <span id="current-user"></span></div>
+            <div id="score-board">Wynik: <span id="score">0</span></div>
+            <div id="players-count">Pokój: 1v1</div>
         </div>
         <canvas id="gameCanvas"></canvas>
-        <div id="instructions">
-            WSAD - Ruch | Myszka - Celowanie | Klik - Strzał
-        </div>
     </div>
+
     <script src="game.js"></script>
 </body>
 
