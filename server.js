@@ -20,9 +20,19 @@ mongoose.connect(MONGO_URI)
 const UserSchema = new mongoose.Schema({
     username: { type: String, unique: true, required: true },
     password: { type: String, required: true },
-    highscore: { type: Number, default: 0 }
+    highscore: { type: Number, default: 0 },
+    inventory: [{ type: mongoose.Schema.Types.ObjectId, ref: 'ShopItem' }],
+    nickColor: { type: String, default: '#ffffff' }
 });
 const User = mongoose.model('User', UserSchema);
+
+const ShopItemSchema = new mongoose.Schema({
+    name: String,
+    type: String, // np. 'color'
+    value: String, // np. '#00ff00'
+    price: Number
+});
+const ShopItem = mongoose.model('ShopItem', ShopItemSchema);
 
 app.use(express.static('static'));
 app.use(express.json());
@@ -36,9 +46,14 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'templates/index.html'));
 });
 
+app.get('/admin', (req, res) => {
+    res.sendFile(path.join(__dirname, 'templates/admin.html'));
+});
+
 io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
 
+    // --- AUTH ---
     socket.on('register', async ({ username, password }) => {
         console.log(`[DEBUG] Register request for: ${username}`);
         if (password.length < 7) {
@@ -67,12 +82,16 @@ io.on('connection', (socket) => {
         console.log(`[DEBUG] Login request for: ${username}`);
         try {
             console.log('[DEBUG] Searching for user...');
-            const user = await User.findOne({ username });
+            const user = await User.findOne({ username }).populate('inventory');
             console.log(`[DEBUG] User found: ${!!user}`);
 
             if (user && bcrypt.compareSync(password, user.password)) {
                 console.log('[DEBUG] Password correct. Logging in.');
-                socket.emit('auth_success', { username });
+                socket.emit('auth_success', {
+                    username,
+                    inventory: user.inventory,
+                    nickColor: user.nickColor
+                });
             } else {
                 console.log('[DEBUG] Invalid credentials.');
                 socket.emit('auth_error', 'Błędne dane');
@@ -83,10 +102,78 @@ io.on('connection', (socket) => {
         }
     });
 
-    socket.on('find_game', (username) => {
+    // --- ADMIN ---
+    socket.on('admin_login', ({ login, password }) => {
+        if (login === 'admin' && password === 'admin123') {
+            socket.emit('admin_success');
+        } else {
+            socket.emit('admin_error', 'Błędne dane administratora');
+        }
+    });
+
+    socket.on('admin_add_item', async (itemData) => {
+        try {
+            const newItem = await ShopItem.create(itemData);
+            io.emit('shop_update'); // Powiadom wszystkich o nowym przedmiocie
+            socket.emit('admin_msg', 'Przedmiot dodany!');
+        } catch (e) {
+            socket.emit('admin_msg', 'Błąd dodawania przedmiotu');
+        }
+    });
+
+    // --- SHOP ---
+    socket.on('get_shop_items', async () => {
+        const items = await ShopItem.find({});
+        socket.emit('shop_items', items);
+    });
+
+    socket.on('buy_item', async ({ username, itemId }) => {
+        try {
+            const user = await User.findOne({ username });
+            const item = await ShopItem.findById(itemId);
+
+            if (user && item) {
+                // Sprawdź czy już ma
+                if (user.inventory.includes(itemId)) {
+                    return socket.emit('shop_msg', 'Już masz ten przedmiot!');
+                }
+
+                // Tutaj można dodać logikę waluty, na razie za darmo
+                user.inventory.push(itemId);
+                await user.save();
+
+                // Pobierz zaktualizowane inventory
+                const populatedUser = await User.findOne({ username }).populate('inventory');
+                socket.emit('inventory_update', populatedUser.inventory);
+                socket.emit('shop_msg', 'Kupiono przedmiot!');
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    });
+
+    socket.on('equip_color', async ({ username, color }) => {
+        try {
+            const user = await User.findOne({ username });
+            if (user) {
+                user.nickColor = color;
+                await user.save();
+                socket.emit('user_update', { nickColor: color });
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    });
+
+    // --- GAME ---
+    socket.on('find_game', async (username) => {
         if (lobby.find(p => p.id === socket.id)) return;
 
-        const playerInfo = { id: socket.id, username, socket };
+        // Pobierz dane gracza (kolor)
+        const user = await User.findOne({ username });
+        const nickColor = user ? user.nickColor : '#ffffff';
+
+        const playerInfo = { id: socket.id, username, socket, nickColor };
         lobby.push(playerInfo);
         socket.emit('waiting_for_game');
 
@@ -205,8 +292,8 @@ function createRoom(p1, p2) {
     const roomData = {
         id: roomId,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50 },
-            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50 }
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor },
+            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50, nickColor: p2.nickColor }
         }
     };
     rooms[roomId] = roomData;
@@ -222,8 +309,8 @@ function createRoomWithBot(p1) {
         id: roomId,
         hasBot: true,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50 },
-            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true }
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor },
+            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true, nickColor: '#ff0055' }
         }
     };
     rooms[roomId] = roomData;
@@ -261,6 +348,7 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
