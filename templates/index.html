@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AwerGame - Szynek Poland 1.0 Version</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <!-- Ekran logowania -->
+    <div id="auth-screen">
+        <div class="auth-box">
+            <h1>Neon Arena</h1>
+            <input type="text" id="username" placeholder="Login">
+            <input type="password" id="password" placeholder="Hasło">
+            <div class="auth-buttons">
+                <button id="login-btn">Zaloguj</button>
+                <button id="register-btn">Zarejestruj</button>
+            </div>
+            <p id="auth-msg"></p>
+        </div>
+    </div>
+
+    <!-- Gra -->
+    <div id="game-container" style="display: none;">
+        <div id="ui-overlay">
+            <div id="score-board">Twój wynik: <span id="score">0</span></div>
+            <div id="players-count">Graczy: <span id="count">0</span></div>
+            <div id="player-name">Zalogowany jako: <span id="current-user"></span></div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="instructions">
+            WSAD - Ruch | Myszka - Celowanie | Klik - Strzał
+        </div>
+    </div>
+    <script src="game.js"></script>
+</body>
+
+</html>
