@@ -32,11 +32,22 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// --- UI Switching Helpers ---
+function showScreen(screenId) {
+    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById(screenId).classList.remove('hidden');
+
+    // Resize canvas if game is shown
+    if (screenId === 'game-container') resize();
+}
+
 // --- Auth Handling ---
 document.getElementById('register-btn').onclick = () => {
     const u = document.getElementById('username').value;
     const p = document.getElementById('password').value;
-    if (u.length < 3) return authMsg.innerText = "Minimum 3 znaki";
+    if (u.length < 3) return authMsg.innerText = "Nick min. 3 znaki";
     socket.emit('register', { username: u, password: p });
 };
 
@@ -48,9 +59,8 @@ document.getElementById('login-btn').onclick = () => {
 
 socket.on('auth_success', (data) => {
     myUsername = data.username;
-    authScreen.style.display = 'none';
-    menuScreen.style.display = 'flex';
     document.getElementById('current-user').innerText = myUsername;
+    showScreen('menu-screen');
 });
 
 socket.on('auth_error', (msg) => authMsg.innerText = msg);
@@ -59,18 +69,16 @@ document.getElementById('logout-btn').onclick = () => location.reload();
 
 // --- Lobby Handling ---
 document.getElementById('play-btn').onclick = () => {
-    menuScreen.style.display = 'none';
-    loadingScreen.style.display = 'flex';
+    showScreen('loading-screen');
     socket.emit('find_game', myUsername);
 };
 
 socket.on('game_start', (data) => {
-    loadingScreen.style.display = 'none';
-    gameContainer.style.display = 'flex';
     players = data.players;
     Object.values(players).forEach(p => { p.targetX = p.x; p.targetY = p.y; });
     myId = socket.id;
     isGameStarted = true;
+    showScreen('game-container');
     requestAnimationFrame(gameLoop);
 });
 
@@ -128,8 +136,7 @@ const resultMsg = document.getElementById('game-result-msg');
 
 socket.on('game_over', data => {
     isGameStarted = false;
-    gameContainer.classList.add('hidden');
-    gameOverScreen.classList.remove('hidden');
+    showScreen('game-over-screen');
 
     if (data.winnerId === myId) {
         resultTitle.innerText = "WYGRAŁEŚ!";
@@ -284,5 +291,6 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
