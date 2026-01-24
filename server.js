@@ -30,7 +30,8 @@ const ShopItemSchema = new mongoose.Schema({
     name: String,
     type: String, // np. 'color'
     value: String, // np. '#00ff00'
-    price: Number
+    price: Number,
+    inShop: { type: Boolean, default: false } // Czy przedmiot jest widoczny w sklepie
 });
 const ShopItem = mongoose.model('ShopItem', ShopItemSchema);
 
@@ -39,6 +40,7 @@ app.use(express.json());
 
 const rooms = {}; // Aktywne pokoje 1v1
 const lobby = []; // Gracze czekający na grę
+const socketUserMap = {}; // Mapowanie socket.id -> username do statusu online
 
 const BOT_ID = "BOT_AI";
 
@@ -67,6 +69,7 @@ io.on('connection', (socket) => {
             console.log('[DEBUG] Creating user in DB...');
             await User.create({ username, password: hashedPassword });
             console.log(`[DEBUG] User ${username} created successfully! Emitting auth_success.`);
+            socketUserMap[socket.id] = username; // Zapisz jako online
             socket.emit('auth_success', { username });
         } catch (err) {
             console.error('[DEBUG] Register Error:', err);
@@ -87,6 +90,7 @@ io.on('connection', (socket) => {
 
             if (user && bcrypt.compareSync(password, user.password)) {
                 console.log('[DEBUG] Password correct. Logging in.');
+                socketUserMap[socket.id] = username; // Zapisz jako online
                 socket.emit('auth_success', {
                     username,
                     inventory: user.inventory,
@@ -111,24 +115,33 @@ io.on('connection', (socket) => {
         }
     });
 
+    // Zarządzanie Przedmiotami
     socket.on('admin_add_item', async (itemData) => {
         try {
-            const newItem = await ShopItem.create(itemData);
-            io.emit('shop_update'); // Powiadom wszystkich o nowym przedmiocie
-            socket.emit('admin_msg', 'Przedmiot dodany!');
-            // Odśwież listę u admina
-            const items = await ShopItem.find({});
-            socket.emit('admin_item_list', items);
+            // Domyślnie dodajemy jako ukryty w sklepie (admin musi go wystawić)
+            await ShopItem.create({ ...itemData, inShop: false });
+            sendAdminItems(socket);
+            socket.emit('admin_msg', 'Przedmiot utworzony (niewidoczny w sklepie)');
         } catch (e) {
-            socket.emit('admin_msg', 'Błąd dodawania przedmiotu');
+            socket.emit('admin_msg', 'Błąd tworzenia');
         }
     });
 
-    socket.on('admin_delete_item', async (id) => {
+    socket.on('admin_toggle_shop', async ({ id, inShop }) => {
+        try {
+            await ShopItem.findByIdAndUpdate(id, { inShop });
+            io.emit('shop_update'); // Odśwież graczom
+            sendAdminItems(socket); // Odśwież adminowi
+        } catch (e) {
+            console.error(e);
+        }
+    });
+
+    socket.on('admin_delete_item_permanent', async (id) => {
         try {
             await ShopItem.findByIdAndDelete(id);
             io.emit('shop_update'); // Odśwież sklep u graczy
-            socket.emit('admin_msg', 'Przedmiot usunięty!');
+            socket.emit('admin_msg', 'Przedmiot usunięty PERMANENTNIE!');
             // Odśwież listę u admina
             const items = await ShopItem.find({});
             socket.emit('admin_item_list', items);
@@ -138,14 +151,60 @@ io.on('connection', (socket) => {
         }
     });
 
-    socket.on('admin_get_items', async () => {
+    socket.on('admin_get_items', () => sendAdminItems(socket));
+
+    // Zarządzanie Graczami
+    socket.on('admin_get_users', async () => {
+        const users = await User.find({}, 'username highscore inventory nickColor').populate('inventory');
+        const onlineUsers = Object.values(socketUserMap);
+
+        const userList = users.map(u => ({
+            _id: u._id,
+            username: u.username,
+            online: onlineUsers.includes(u.username),
+            inventory: u.inventory,
+            highscore: u.highscore,
+            nickColor: u.nickColor
+        }));
+        socket.emit('admin_user_list', userList);
+    });
+
+    socket.on('admin_change_pass', async ({ userId, newPass }) => {
+        try {
+            const hash = bcrypt.hashSync(newPass, 10);
+            await User.findByIdAndUpdate(userId, { password: hash });
+            socket.emit('admin_msg', 'Hasło zmienione');
+        } catch (e) {
+            socket.emit('admin_msg', 'Błąd zmiany hasła');
+        }
+    });
+
+    socket.on('admin_remove_user_item', async ({ userId, itemId }) => {
+        try {
+            await User.findByIdAndUpdate(userId, { $pull: { inventory: itemId } });
+            // Jeśli gracz jest online, zaktualizuj mu inv
+            const user = await User.findById(userId).populate('inventory');
+            const userSocketId = Object.keys(socketUserMap).find(key => socketUserMap[key] === user.username);
+            if (userSocketId) {
+                io.to(userSocketId).emit('inventory_update', user.inventory);
+            }
+            socket.emit('admin_msg', 'Przedmiot zabrany graczowi');
+            // Odśwież listę adminowi
+            socket.emit('admin_refresh_users');
+        } catch (e) {
+            console.error(e);
+        }
+    });
+
+    async function sendAdminItems(socket) {
         const items = await ShopItem.find({});
         socket.emit('admin_item_list', items);
-    });
+    }
 
     // --- SHOP ---
     socket.on('get_shop_items', async () => {
-        const items = await ShopItem.find({});
+        // Zwracaj tylko te, które są "inShop"
+        const items = await ShopItem.find({ inShop: true });
         socket.emit('shop_items', items);
     });
 
@@ -154,7 +213,7 @@ io.on('connection', (socket) => {
             const user = await User.findOne({ username });
             const item = await ShopItem.findById(itemId);
 
-            if (user && item) {
+            if (user && item && item.inShop) {
                 // Sprawdź czy już ma
                 if (user.inventory.includes(itemId)) {
                     return socket.emit('shop_msg', 'Już masz ten przedmiot!');
@@ -370,6 +429,8 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
+
 
 
 
