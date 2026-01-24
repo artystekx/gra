@@ -6,141 +6,177 @@ const bcrypt = require('bcryptjs');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-    cors: { origin: "*" }
-});
+const io = new Server(server, { cors: { origin: "*" } });
 
 app.use(express.static('static'));
 app.use(express.json());
 
-// Prosta baza danych w pamięci (zniknie po restarcie, idealna do testów przed MongoDB)
 const users = {};
-const players = {};
-let lastActivity = Date.now();
+const rooms = {}; // Aktywne pokoje 1v1
+const lobby = []; // Gracze czekający na grę
+
 const BOT_ID = "BOT_AI";
 
-// Obsługa plików HTML
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'templates/index.html'));
 });
 
-// Rejestracja i logowanie przez Socket.io (dla uproszczenia gry)
 io.on('connection', (socket) => {
-    console.log('Nowe połączenie:', socket.id);
+    console.log('User connected:', socket.id);
 
     socket.on('register', ({ username, password }) => {
-        if (users[username]) {
-            return socket.emit('auth_error', 'Użytkownik już istnieje');
-        }
-        const hashedPassword = bcrypt.hashSync(password, 10);
-        users[username] = { username, password: hashedPassword, highscore: 0 };
-        socket.emit('auth_success', { message: 'Zarejestrowano!', username });
+        if (users[username]) return socket.emit('auth_error', 'Użytkownik istnieje');
+        users[username] = { username, password: bcrypt.hashSync(password, 10), highscore: 0 };
+        socket.emit('auth_success', { username });
     });
 
     socket.on('login', ({ username, password }) => {
         const user = users[username];
         if (user && bcrypt.compareSync(password, user.password)) {
-            socket.emit('auth_success', { username, highscore: user.highscore });
+            socket.emit('auth_success', { username });
         } else {
-            socket.emit('auth_error', 'Błędny login lub hasło');
+            socket.emit('auth_error', 'Błędne dane');
         }
     });
 
-    socket.on('start_game', (username) => {
-        lastActivity = Date.now();
-        players[socket.id] = {
-            id: socket.id,
-            x: Math.random() * 700 + 50,
-            y: Math.random() * 500 + 50,
-            color: `hsl(${Math.random() * 360}, 70%, 60%)`,
-            username: username || 'Gość',
-            score: 0,
-            isBot: false
-        };
+    socket.on('find_game', (username) => {
+        if (lobby.find(p => p.id === socket.id)) return;
 
-        socket.emit('init', { id: socket.id, players });
-        socket.broadcast.emit('new_player', players[socket.id]);
+        const playerInfo = { id: socket.id, username, socket };
+        lobby.push(playerInfo);
+        socket.emit('waiting_for_game');
 
-        // Spawn bota jeśli tylko 1 gracz
-        if (Object.keys(players).length === 1) spawnBot();
+        // Próba dopasowania
+        if (lobby.length >= 2) {
+            const p1 = lobby.shift();
+            const p2 = lobby.shift();
+            createRoom(p1, p2);
+        } else {
+            // Timer na bota (30s)
+            socket.gameTimer = setTimeout(() => {
+                const index = lobby.findIndex(p => p.id === socket.id);
+                if (index !== -1) {
+                    const p1 = lobby.splice(index, 1)[0];
+                    createRoomWithBot(p1);
+                }
+            }, 30000);
+        }
     });
 
     socket.on('move', (data) => {
-        if (players[socket.id]) {
-            players[socket.id].x = data.x;
-            players[socket.id].y = data.y;
-            socket.broadcast.emit('player_moved', { id: socket.id, x: data.x, y: data.y });
-            lastActivity = Date.now();
-            updateBot();
+        if (socket.roomId && rooms[socket.roomId]) {
+            const room = rooms[socket.roomId];
+            if (room.players[socket.id]) {
+                room.players[socket.id].x = data.x;
+                room.players[socket.id].y = data.y;
+                socket.to(socket.roomId).emit('player_moved', { id: socket.id, x: data.x, y: data.y });
+            }
         }
     });
 
-    socket.on('shoot', (bullet) => {
-        io.emit('new_bullet', bullet);
+    socket.on('shoot', (bulletData) => {
+        if (socket.roomId) io.to(socket.roomId).emit('new_bullet', bulletData);
     });
 
-    socket.on('hit', ({ targetId, shooterId }) => {
-        if (players[targetId] && players[shooterId]) {
-            players[shooterId].score += 10;
-            players[targetId].x = Math.random() * 700 + 50;
-            players[targetId].y = Math.random() * 500 + 50;
-            io.emit('player_hit', {
-                targetId, shooterId,
-                newScore: players[shooterId].score,
-                respawnX: players[targetId].x,
-                respawnY: players[targetId].y
-            });
+    socket.on('hit', ({ targetId }) => {
+        if (socket.roomId && rooms[socket.roomId]) {
+            const room = rooms[socket.roomId];
+            const shooter = room.players[socket.id];
+            const target = room.players[targetId];
+
+            if (shooter && target) {
+                shooter.score += 10;
+                target.x = Math.random() * 700 + 50;
+                target.y = Math.random() * 500 + 50;
+                io.to(socket.roomId).emit('player_hit', {
+                    targetId, shooterId: socket.id,
+                    newScore: shooter.score,
+                    respawnX: target.x, respawnY: target.y
+                });
+            }
         }
     });
 
     socket.on('disconnect', () => {
-        if (players[socket.id]) {
-            delete players[socket.id];
-            io.emit('player_disconnected', socket.id);
+        clearTimeout(socket.gameTimer);
+        const lIndex = lobby.findIndex(p => p.id === socket.id);
+        if (lIndex !== -1) lobby.splice(lIndex, 1);
+
+        if (socket.roomId && rooms[socket.roomId]) {
+            const room = rooms[socket.roomId];
+            delete room.players[socket.id];
+            socket.to(socket.roomId).emit('player_disconnected', socket.id);
+            if (Object.keys(room.players).length === 0 || (Object.keys(room.players).length === 1 && room.hasBot)) {
+                delete rooms[socket.roomId];
+            }
         }
     });
 });
 
-function spawnBot() {
-    if (!players[BOT_ID]) {
-        players[BOT_ID] = {
-            id: BOT_ID,
-            x: 400, y: 300,
-            color: '#ff0055',
-            username: 'BOT_AI',
-            score: 0,
-            isBot: true
-        };
-        io.emit('new_player', players[BOT_ID]);
-    }
+function createRoom(p1, p2) {
+    const roomId = `room_${p1.id}`;
+    p1.socket.join(roomId);
+    p2.socket.join(roomId);
+    p1.socket.roomId = roomId;
+    p2.socket.roomId = roomId;
+
+    const roomData = {
+        id: roomId,
+        players: {
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, score: 0 },
+            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, score: 0 }
+        }
+    };
+    rooms[roomId] = roomData;
+    io.to(roomId).emit('game_start', { players: roomData.players });
 }
 
-function updateBot() {
-    const bot = players[BOT_ID];
-    if (!bot) return;
+function createRoomWithBot(p1) {
+    const roomId = `room_bot_${p1.id}`;
+    p1.socket.join(roomId);
+    p1.socket.roomId = roomId;
 
-    let target = null;
-    for (const id in players) {
-        if (id !== BOT_ID) { target = players[id]; break; }
-    }
-
-    if (target) {
-        const dx = target.x - bot.x;
-        const dy = target.y - bot.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > 5) {
-            bot.x += (dx / dist) * 2;
-            bot.y += (dy / dist) * 2;
-            io.emit('player_moved', { id: BOT_ID, x: bot.x, y: bot.y });
+    const roomData = {
+        id: roomId,
+        hasBot: true,
+        players: {
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, score: 0 },
+            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', score: 0, isBot: true }
         }
-        if (Math.random() < 0.01) {
-            const angle = Math.atan2(dy, dx);
-            io.emit('new_bullet', { x: bot.x, y: bot.y, angle, speed: 8, owner: BOT_ID });
-        }
-    }
+    };
+    rooms[roomId] = roomData;
+    io.to(roomId).emit('game_start', { players: roomData.players });
+    startBotAI(roomId);
 }
 
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-    console.log(`Serwer działa na porcie ${PORT}`);
-});
+function startBotAI(roomId) {
+    const interval = setInterval(() => {
+        const room = rooms[roomId];
+        if (!room || !room.players[BOT_ID]) return clearInterval(interval);
+
+        const bot = room.players[BOT_ID];
+        const humanId = Object.keys(room.players).find(id => id !== BOT_ID);
+        const target = room.players[humanId];
+
+        if (target) {
+            const dx = target.x - bot.x;
+            const dy = target.y - bot.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 5) {
+                bot.x += (dx / dist) * 2.5;
+                bot.y += (dy / dist) * 2.5;
+                io.to(roomId).emit('player_moved', { id: BOT_ID, x: bot.x, y: bot.y });
+            }
+            if (Math.random() < 0.03) {
+                io.to(roomId).emit('new_bullet', {
+                    x: bot.x, y: bot.y, angle: Math.atan2(dy, dx),
+                    speed: 8, owner: BOT_ID
+                });
+            }
+        }
+    }, 50);
+}
+
+const PORT = 3000;
+server.listen(PORT, () => console.log('Server on', PORT));
+
