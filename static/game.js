@@ -110,14 +110,42 @@ socket.on('new_bullet', b => bullets.push(b));
 socket.on('player_hit', data => {
     if (players[data.targetId]) {
         createExplosion(players[data.targetId].x, players[data.targetId].y, players[data.targetId].color);
-        players[data.targetId].x = data.respawnX;
-        players[data.targetId].y = data.respawnY;
-        players[data.targetId].targetX = data.respawnX;
-        players[data.targetId].targetY = data.respawnY;
+        players[data.targetId].hp = data.newHp;
+
+        if (data.respawnX) {
+            players[data.targetId].x = data.respawnX;
+            players[data.targetId].y = data.respawnY;
+            players[data.targetId].targetX = data.respawnX;
+            players[data.targetId].targetY = data.respawnY;
+        }
     }
-    if (players[data.shooterId]) players[data.shooterId].score = data.newScore;
-    if (data.shooterId === myId) scoreElement.innerText = data.newScore;
+    if (data.targetId === myId) document.getElementById('hp-display').innerText = data.newHp;
 });
+
+const gameOverScreen = document.getElementById('game-over-screen');
+const resultTitle = document.getElementById('game-result-title');
+const resultMsg = document.getElementById('game-result-msg');
+
+socket.on('game_over', data => {
+    isGameStarted = false;
+    gameContainer.classList.add('hidden');
+    gameOverScreen.classList.remove('hidden');
+
+    if (data.winnerId === myId) {
+        resultTitle.innerText = "WYGRAŁEŚ!";
+        resultTitle.style.color = "#00ff00";
+        resultMsg.innerText = "Przeciwnik został wyeliminowany.";
+    } else {
+        resultTitle.innerText = "PRZEGRAŁEŚ";
+        resultTitle.style.color = "#ff4444";
+        resultMsg.innerText = "Zostałeś zniszczony.";
+    }
+});
+
+document.getElementById('back-to-lobby-btn').onclick = () => {
+    socket.emit('leave_room');
+    location.reload();
+};
 
 socket.on('player_disconnected', id => delete players[id]);
 
@@ -224,7 +252,20 @@ function draw() {
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 14px Outfit';
         ctx.textAlign = 'center';
-        ctx.fillText(p.username, 0, -30);
+        ctx.fillText(p.username, 0, -35);
+
+        // HP BAR
+        const hp = p.hp !== undefined ? p.hp : 50;
+        const maxHp = 50;
+        const barWidth = 40; // Szerokość paska
+        const hpPercent = Math.max(0, hp / maxHp);
+
+        // Tło paska
+        ctx.fillStyle = "#333";
+        ctx.fillRect(-20, -30, barWidth, 6);
+        // Pasek HP (zielony > 50%, czerwony < 50%)
+        ctx.fillStyle = hpPercent > 0.5 ? "#00ff00" : "#ff0000";
+        ctx.fillRect(-20, -30, barWidth * hpPercent, 6);
 
         ctx.restore();
     });
@@ -243,4 +284,5 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
