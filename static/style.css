@@ -6,6 +6,10 @@
     --neon-shadow: 0 0 15px rgba(0, 242, 255, 0.6);
 }
 
+* {
+    box-sizing: border-box;
+}
+
 body,
 html {
     margin: 0;
@@ -18,114 +22,134 @@ html {
     color: var(--text-color);
 }
 
-/* Utility */
-.hidden {
-    display: none !important;
-}
+/* --- SYSTEM EKRANÓW (UI) --- */
 
-/* Auth & Screens */
+/* Klasa .screen zawsze zajmuje cały ekran i centruje zawartość */
 .screen {
     position: fixed;
     top: 0;
     left: 0;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle, #0e0e1a 0%, #050508 100%);
-    display: flex;
+    width: 100vw;
+    height: 100vh;
+    background: radial-gradient(circle, #1a1a2e 0%, #050508 100%);
+    display: flex !important;
+    /* Wymuszamy flexbox */
     justify-content: center;
     align-items: center;
     z-index: 100;
 }
 
-#auth-screen {
-    z-index: 101;
+/* Klasa .hidden ukrywa ekran całkowicie */
+.hidden {
+    display: none !important;
 }
 
-.auth-box,
-.menu-box,
-.loader-box {
-    background: rgba(255, 255, 255, 0.03);
-    backdrop-filter: blur(15px);
+/* Pudełka interfejsu (Logowanie, Menu, Game Over) */
+.box {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(20px);
     padding: 40px;
-    border-radius: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     text-align: center;
-    width: 340px;
+    width: 350px;
+    max-width: 90%;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    animation: fadeIn 0.3s ease-out;
 }
 
-.auth-box h1,
-.menu-box h1 {
-    margin-bottom: 25px;
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+h1 {
     color: var(--accent-color);
     text-shadow: var(--neon-shadow);
+    margin-top: 0;
 }
 
+h2 {
+    margin-top: 0;
+    color: #fff;
+}
+
+/* Formularze i Przyciski */
 input {
     width: 100%;
-    padding: 14px;
-    margin-bottom: 12px;
-    background: rgba(0, 0, 0, 0.4);
+    padding: 12px;
+    margin-bottom: 15px;
+    background: rgba(0, 0, 0, 0.3);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
+    border-radius: 8px;
     color: white;
-    box-sizing: border-box;
     font-size: 1rem;
 }
 
-.menu-grid {
-    display: grid;
-    gap: 12px;
+.button-group {
+    display: flex;
+    gap: 10px;
+    flex-direction: column;
+}
+
+.row {
+    display: flex;
+    gap: 10px;
 }
 
 button {
-    padding: 14px;
+    padding: 12px;
     border: none;
-    border-radius: 12px;
+    border-radius: 8px;
     cursor: pointer;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(255, 255, 255, 0.1);
     color: white;
     font-weight: bold;
     font-family: 'Outfit';
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    font-size: 0.9rem;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 1rem;
+    transition: 0.2s;
+    border: 1px solid transparent;
 }
 
 button:hover:not(:disabled) {
     background: var(--accent-color);
     color: black;
-    transform: translateY(-3px);
     box-shadow: var(--neon-shadow);
 }
 
 button:disabled {
-    opacity: 0.3;
+    opacity: 0.5;
     cursor: not-allowed;
 }
 
 button.primary {
     background: var(--accent-color);
     color: black;
-    font-size: 1.1rem;
 }
 
 button.danger {
     border-color: var(--danger-color);
     color: var(--danger-color);
+    background: transparent;
 }
 
 button.danger:hover {
     background: var(--danger-color);
     color: white;
-    box-shadow: 0 0 15px var(--danger-color);
 }
 
 /* Loader */
 .spinner {
-    width: 50px;
-    height: 50px;
-    border: 5px solid rgba(255, 255, 255, 0.1);
+    width: 40px;
+    height: 40px;
+    border: 4px solid rgba(255, 255, 255, 0.1);
     border-top-color: var(--accent-color);
     border-radius: 50%;
     margin: 20px auto;
@@ -138,7 +162,7 @@ button.danger:hover {
     }
 }
 
-/* Game */
+/* --- GRA --- */
 #game-container {
     position: relative;
     width: 100vw;
@@ -146,30 +170,26 @@ button.danger:hover {
     display: flex;
     justify-content: center;
     align-items: center;
+    background: #000;
 }
 
 #gameCanvas {
-    background: #000;
-    box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
-    image-rendering: pixelated;
-    /* Celowo "ułomna" ale ostra grafika */
+    box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+    background: #0d0d12;
 }
 
 #ui-overlay {
     position: absolute;
     top: 20px;
     left: 20px;
-    z-index: 10;
     pointer-events: none;
 }
 
-#score-board,
-#players-count {
+.hud-item {
     background: rgba(0, 0, 0, 0.6);
-    padding: 12px 24px;
-    border-radius: 12px;
+    padding: 8px 16px;
+    border-radius: 8px;
     margin-bottom: 8px;
-    border: 1px solid var(--accent-color);
-    font-weight: 700;
-    text-shadow: var(--neon-shadow);
+    border-left: 3px solid var(--accent-color);
+    font-weight: bold;
 }
