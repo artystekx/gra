@@ -1,253 +1,340 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const path = require('path');
-const bcrypt = require('bcryptjs');
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreElement = document.getElementById('score');
+const authScreen = document.getElementById('auth-screen'); // Ensure these IDs exist in HTML
+const menuScreen = document.getElementById('menu-screen');
+// ...
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
+console.log("Game.js loaded!"); // DEBUG
 
-const mongoose = require('mongoose');
+const socket = io();
 
-// Połączenie z MongoDB (lokalnie lub Atlas)
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://janekk1388:jasiuaga1@cluster0.66a27ay.mongodb.net/?appName=Cluster0';
-
-mongoose.connect(MONGO_URI)
-    .then(() => console.log('MongoDB connected'))
-    .catch(err => console.error('MongoDB error:', err));
-
-const UserSchema = new mongoose.Schema({
-    username: { type: String, unique: true, required: true },
-    password: { type: String, required: true },
-    highscore: { type: Number, default: 0 }
-});
-const User = mongoose.model('User', UserSchema);
-
-app.use(express.static('static'));
-app.use(express.json());
-
-const rooms = {}; // Aktywne pokoje 1v1
-const lobby = []; // Gracze czekający na grę
-
-const BOT_ID = "BOT_AI";
-
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'templates/index.html'));
+socket.on('connect', () => {
+    console.log("Socket connected to server!", socket.id);
 });
 
-io.on('connection', (socket) => {
-    console.log('User connected:', socket.id);
+let myId = null;
+let myUsername = "";
+let players = {};
+let bullets = [];
+let particles = [];
+let muzzleFlashes = [];
+const keys = {};
+let lastMoveEmit = 0;
+let isGameStarted = false;
 
-    socket.on('register', async ({ username, password }) => {
-        if (password.length < 7) return socket.emit('auth_error', 'Hasło min. 7 znaków');
+const GAME_WIDTH = 800;
+const GAME_HEIGHT = 600;
 
-        try {
-            const hashedPassword = bcrypt.hashSync(password, 10);
-            await User.create({ username, password: hashedPassword });
-            socket.emit('auth_success', { username });
-        } catch (err) {
-            if (err.code === 11000) { // Duplicate key error
-                socket.emit('auth_error', 'Użytkownik istnieje');
-            } else {
-                console.error(err);
-                socket.emit('auth_error', 'Błąd serwera');
-            }
+function resize() {
+    const scale = Math.min(window.innerWidth / GAME_WIDTH, window.innerHeight / GAME_HEIGHT);
+    canvas.width = GAME_WIDTH;
+    canvas.height = GAME_HEIGHT;
+    canvas.style.width = (GAME_WIDTH * scale) + "px";
+    canvas.style.height = (GAME_HEIGHT * scale) + "px";
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- UI Switching Helpers ---
+function showScreen(screenId) {
+    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById(screenId).classList.remove('hidden');
+
+    // Resize canvas if game is shown
+    if (screenId === 'game-container') resize();
+}
+
+// --- Auth Handling ---
+const registerBtn = document.getElementById('register-btn');
+const loginBtn = document.getElementById('login-btn');
+
+function setAuthLoading(isLoading) {
+    if (isLoading) {
+        registerBtn.disabled = true;
+        loginBtn.disabled = true;
+        authMsg.innerText = "Łączenie z bazą danych...";
+        authMsg.style.color = "#aaa";
+    } else {
+        registerBtn.disabled = false;
+        loginBtn.disabled = false;
+    }
+}
+
+registerBtn.onclick = () => {
+    console.log("Register button clicked"); // DEBUG
+    const u = document.getElementById('username').value;
+    const p = document.getElementById('password').value;
+    if (u.length < 3) return authMsg.innerText = "Nick min. 3 znaki";
+    if (p.length < 7) return authMsg.innerText = "Hasło min. 7 znaków";
+
+    setAuthLoading(true);
+    console.log("Emitting register event", u); // DEBUG
+    socket.emit('register', { username: u, password: p });
+};
+
+loginBtn.onclick = () => {
+    console.log("Login button clicked"); // DEBUG
+    const u = document.getElementById('username').value;
+    const p = document.getElementById('password').value;
+
+    setAuthLoading(true);
+    console.log("Emitting login event", u); // DEBUG
+    socket.emit('login', { username: u, password: p });
+};
+
+socket.on('auth_success', (data) => {
+    myUsername = data.username;
+    document.getElementById('current-user').innerText = myUsername;
+    showScreen('menu-screen');
+});
+
+socket.on('auth_error', (msg) => {
+    authMsg.innerText = msg;
+    authMsg.style.color = "#ff6666";
+    setAuthLoading(false);
+});
+
+document.getElementById('logout-btn').onclick = () => location.reload();
+
+// --- Lobby Handling ---
+document.getElementById('play-btn').onclick = () => {
+    showScreen('loading-screen');
+    socket.emit('find_game', myUsername);
+};
+
+socket.on('game_start', (data) => {
+    players = data.players;
+    Object.values(players).forEach(p => { p.targetX = p.x; p.targetY = p.y; });
+    myId = socket.id;
+    isGameStarted = true;
+    showScreen('game-container');
+    requestAnimationFrame(gameLoop);
+});
+
+// --- In-Game Logic ---
+window.addEventListener('keydown', e => keys[e.code] = true);
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+window.addEventListener('mousedown', e => {
+    if (!isGameStarted || !players[myId]) return;
+    const player = players[myId];
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const mouseX = (e.clientX - rect.left) * scaleX;
+    const mouseY = (e.clientY - rect.top) * scaleY;
+
+    const angle = Math.atan2(mouseY - player.y, mouseX - player.x);
+
+    const bullet = {
+        x: player.x, y: player.y, angle, speed: 12, owner: myId, id: Math.random().toString(36).substr(2, 9)
+    };
+
+    muzzleFlashes.push({ x: player.x, y: player.y, angle, life: 1.0, color: player.color });
+    socket.emit('shoot', bullet);
+});
+
+socket.on('player_moved', data => {
+    if (players[data.id]) {
+        players[data.id].targetX = data.x;
+        players[data.id].targetY = data.y;
+    }
+});
+
+socket.on('new_bullet', b => bullets.push(b));
+
+socket.on('player_hit', data => {
+    if (players[data.targetId]) {
+        createExplosion(players[data.targetId].x, players[data.targetId].y, players[data.targetId].color);
+        players[data.targetId].hp = data.newHp;
+
+        if (data.respawnX) {
+            players[data.targetId].x = data.respawnX;
+            players[data.targetId].y = data.respawnY;
+            players[data.targetId].targetX = data.respawnX;
+            players[data.targetId].targetY = data.respawnY;
+        }
+    }
+    if (data.targetId === myId) document.getElementById('hp-display').innerText = data.newHp;
+});
+
+const gameOverScreen = document.getElementById('game-over-screen');
+const resultTitle = document.getElementById('game-result-title');
+const resultMsg = document.getElementById('game-result-msg');
+
+socket.on('game_over', data => {
+    isGameStarted = false;
+    showScreen('game-over-screen');
+
+    if (data.winnerId === myId) {
+        resultTitle.innerText = "WYGRAŁEŚ!";
+        resultTitle.style.color = "#00ff00";
+        resultMsg.innerText = "Przeciwnik został wyeliminowany.";
+    } else {
+        resultTitle.innerText = "PRZEGRAŁEŚ";
+        resultTitle.style.color = "#ff4444";
+        resultMsg.innerText = "Zostałeś zniszczony.";
+    }
+});
+
+document.getElementById('back-to-lobby-btn').onclick = () => {
+    socket.emit('leave_room');
+    showScreen('menu-screen');
+    // Wyczyść stan gry lokalnie, żeby nie było duchów
+    bullets = [];
+    particles = [];
+    muzzleFlashes = [];
+};
+
+socket.on('player_disconnected', id => delete players[id]);
+
+function createExplosion(x, y, color) {
+    for (let i = 0; i < 20; i++) {
+        particles.push({
+            x, y, vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.5) * 12,
+            radius: Math.random() * 6 + 2, color, life: 1.0
+        });
+    }
+}
+
+function update() {
+    if (!isGameStarted) return;
+    const now = Date.now();
+
+    // Player Interpolation
+    Object.values(players).forEach(p => {
+        if (p.id !== myId) {
+            p.x += (p.targetX - p.x) * 0.25;
+            p.y += (p.targetY - p.y) * 0.25;
         }
     });
 
-    socket.on('login', async ({ username, password }) => {
-        try {
-            const user = await User.findOne({ username });
-            if (user && bcrypt.compareSync(password, user.password)) {
-                socket.emit('auth_success', { username });
-            } else {
-                socket.emit('auth_error', 'Błędne dane');
-            }
-        } catch (err) {
-            console.error(err);
-            socket.emit('auth_error', 'Błąd logowania');
+    // Movement
+    if (players[myId]) {
+        const p = players[myId];
+        const speed = 5;
+        let moved = false;
+        if (keys['KeyW']) { p.y -= speed; moved = true; }
+        if (keys['KeyS']) { p.y += speed; moved = true; }
+        if (keys['KeyA']) { p.x -= speed; moved = true; }
+        if (keys['KeyD']) { p.x += speed; moved = true; }
+
+        p.x = Math.max(20, Math.min(p.x, GAME_WIDTH - 20));
+        p.y = Math.max(20, Math.min(p.y, GAME_HEIGHT - 20));
+
+        if (moved && now - lastMoveEmit > 30) {
+            socket.emit('move', { x: p.x, y: p.y });
+            lastMoveEmit = now;
         }
-    });
+    }
 
-    socket.on('find_game', (username) => {
-        if (lobby.find(p => p.id === socket.id)) return;
+    // Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += Math.cos(b.angle) * b.speed;
+        b.y += Math.sin(b.angle) * b.speed;
 
-        const playerInfo = { id: socket.id, username, socket };
-        lobby.push(playerInfo);
-        socket.emit('waiting_for_game');
-
-        // Próba dopasowania
-        if (lobby.length >= 2) {
-            const p1 = lobby.shift();
-            const p2 = lobby.shift();
-            createRoom(p1, p2);
-        } else {
-            // Timer na bota (30s)
-            socket.gameTimer = setTimeout(() => {
-                const index = lobby.findIndex(p => p.id === socket.id);
-                if (index !== -1) {
-                    const p1 = lobby.splice(index, 1)[0];
-                    createRoomWithBot(p1);
+        Object.values(players).forEach(p => {
+            // Check collision
+            const d = Math.sqrt((b.x - p.x) ** 2 + (b.y - p.y) ** 2);
+            if (d < 25) {
+                // Case 1: I shot someone else
+                if (b.owner === myId && p.id !== myId) {
+                    socket.emit('hit', { targetId: p.id });
+                    bullets.splice(i, 1);
                 }
-            }, 30000);
-        }
-    });
-
-    socket.on('move', (data) => {
-        if (socket.roomId && rooms[socket.roomId]) {
-            const room = rooms[socket.roomId];
-            // Serwer jest "autorytatywny" - zapisuje pozycję, żeby nowi gracze/reconnect widzieli stan
-            if (room.players[socket.id]) {
-                room.players[socket.id].x = data.x;
-                room.players[socket.id].y = data.y;
-                // Wysyłamy do innych w pokoju (nie do siebie, bo klient ma predykcję)
-                socket.to(socket.roomId).emit('player_moved', { id: socket.id, x: data.x, y: data.y });
+                // Case 2: Bot shot ME
+                else if (b.owner === 'BOT_AI' && p.id === myId) {
+                    socket.emit('bot_hit');
+                    bullets.splice(i, 1);
+                }
             }
-        }
-    });
-
-    socket.on('shoot', (bulletData) => {
-        // Upewniamy się, że gracz jest w pokoju
-        if (socket.roomId && rooms[socket.roomId]) {
-            io.to(socket.roomId).emit('new_bullet', bulletData);
-        }
-    });
-
-    socket.on('hit', ({ targetId }) => {
-        if (socket.roomId && rooms[socket.roomId]) {
-            const room = rooms[socket.roomId];
-            const shooter = room.players[socket.id];
-            const target = room.players[targetId];
-
-            if (shooter && target && target.hp > 0) {
-                applyDamage(room, shooter, target);
-            }
-        }
-    });
-
-    socket.on('bot_hit', () => {
-        if (socket.roomId && rooms[socket.roomId]) {
-            const room = rooms[socket.roomId];
-            const target = room.players[socket.id]; // Player is the target
-            const bot = room.players[BOT_ID];
-
-            if (target && bot && target.hp > 0) {
-                applyDamage(room, bot, target);
-            }
-        }
-    });
-
-    function applyDamage(room, shooter, target) {
-        target.hp -= 10;
-        if (target.hp <= 0) {
-            target.hp = 0;
-            io.to(room.id).emit('game_over', {
-                winnerId: shooter.id,
-                loserId: target.id
-            });
-        } else {
-            // Nie zmieniamy pozycji (brak respawnu w losowym miejscu)
-            io.to(room.id).emit('player_hit', {
-                targetId: target.id,
-                shooterId: shooter.id,
-                newHp: target.hp
-            });
-        }
+        });
+        if (bullets[i] && (b.x < 0 || b.x > GAME_WIDTH || b.y < 0 || b.y > GAME_HEIGHT)) bullets.splice(i, 1);
     }
 
-    socket.on('leave_room', () => {
-        handleDisconnect(socket);
+    // Effects
+    particles.forEach((p, i) => {
+        p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+    muzzleFlashes.forEach((f, i) => {
+        f.life -= 0.15;
+        if (f.life <= 0) muzzleFlashes.splice(i, 1);
+    });
+}
+
+function draw() {
+    ctx.fillStyle = '#050508';
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // Retro Grid
+    ctx.strokeStyle = '#111';
+    for (let i = 0; i < GAME_WIDTH; i += 40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, GAME_HEIGHT); ctx.stroke(); }
+    for (let i = 0; i < GAME_HEIGHT; i += 40) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(GAME_WIDTH, i); ctx.stroke(); }
+
+    // Bullets (Glowy Pixels)
+    bullets.forEach(b => {
+        ctx.fillStyle = '#fff';
+        ctx.shadowBlur = 10; ctx.shadowColor = '#fff';
+        ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
     });
 
-    socket.on('disconnect', () => {
-        handleDisconnect(socket);
+    // Players (Retro Squares/Circles)
+    Object.values(players).forEach(p => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.shadowBlur = 20; ctx.shadowColor = p.color;
+
+        // Ciało
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+
+        // Nazwa
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px Outfit';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.username, 0, -35);
+
+        // HP BAR
+        const hp = p.hp !== undefined ? p.hp : 50;
+        const maxHp = 50;
+        const barWidth = 40; // Szerokość paska
+        const hpPercent = Math.max(0, hp / maxHp);
+
+        // Tło paska
+        ctx.fillStyle = "#333";
+        ctx.fillRect(-20, -30, barWidth, 6);
+        // Pasek HP (zielony > 50%, czerwony < 50%)
+        ctx.fillStyle = hpPercent > 0.5 ? "#00ff00" : "#ff0000";
+        ctx.fillRect(-20, -30, barWidth * hpPercent, 6);
+
+        ctx.restore();
     });
-});
 
-function handleDisconnect(socket) {
-    clearTimeout(socket.gameTimer);
-    const lIndex = lobby.findIndex(p => p.id === socket.id);
-    if (lIndex !== -1) lobby.splice(lIndex, 1);
-
-    if (socket.roomId && rooms[socket.roomId]) {
-        const room = rooms[socket.roomId];
-        delete room.players[socket.id];
-        socket.to(socket.roomId).emit('player_disconnected', socket.id);
-
-        // Jeśli lobby puste lub sam bot został - usuń pokój
-        if (Object.keys(room.players).length === 0 || (Object.keys(room.players).length === 1 && room.hasBot)) {
-            delete rooms[socket.roomId];
-        }
-    }
+    // Explosions
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, p.radius, p.radius);
+    });
+    ctx.globalAlpha = 1.0;
 }
 
-function createRoom(p1, p2) {
-    const roomId = `room_${p1.id}_${Date.now()}`;
-    p1.socket.join(roomId);
-    p2.socket.join(roomId);
-    p1.socket.roomId = roomId;
-    p2.socket.roomId = roomId;
-
-    const roomData = {
-        id: roomId,
-        players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50 },
-            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50 }
-        }
-    };
-    rooms[roomId] = roomData;
-    io.to(roomId).emit('game_start', { players: roomData.players });
+function gameLoop() {
+    if (!isGameStarted) return;
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
 }
 
-function createRoomWithBot(p1) {
-    const roomId = `room_bot_${p1.id}_${Date.now()}`;
-    p1.socket.join(roomId);
-    p1.socket.roomId = roomId;
-
-    const roomData = {
-        id: roomId,
-        hasBot: true,
-        players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50 },
-            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true }
-        }
-    };
-    rooms[roomId] = roomData;
-    io.to(roomId).emit('game_start', { players: roomData.players });
-    startBotAI(roomId);
-}
-
-function startBotAI(roomId) {
-    const interval = setInterval(() => {
-        const room = rooms[roomId];
-        if (!room || !room.players[BOT_ID]) return clearInterval(interval);
-
-        const bot = room.players[BOT_ID];
-        const humanId = Object.keys(room.players).find(id => id !== BOT_ID);
-        const target = room.players[humanId];
-
-        if (target) {
-            const dx = target.x - bot.x;
-            const dy = target.y - bot.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist > 5) {
-                bot.x += (dx / dist) * 2.5;
-                bot.y += (dy / dist) * 2.5;
-                io.to(roomId).emit('player_moved', { id: BOT_ID, x: bot.x, y: bot.y });
-            }
-            if (Math.random() < 0.03) {
-                io.to(roomId).emit('new_bullet', {
-                    x: bot.x, y: bot.y, angle: Math.atan2(dy, dx),
-                    speed: 8, owner: BOT_ID
-                });
-            }
-        }
-    }, 50);
-}
-
-const PORT = 3000;
-server.listen(PORT, () => console.log('Server on', PORT));
 
 
 
