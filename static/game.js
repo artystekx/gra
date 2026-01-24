@@ -1,9 +1,11 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const scoreElement = document.getElementById('score');
-const authScreen = document.getElementById('auth-screen'); // Ensure these IDs exist in HTML
+const authScreen = document.getElementById('auth-screen');
 const menuScreen = document.getElementById('menu-screen');
-// ...
+const loadingScreen = document.getElementById('loading-screen'); // Re-adding these
+const gameContainer = document.getElementById('game-container'); // Re-adding these
+const authMsg = document.getElementById('auth-msg'); // THIS WAS MISSING
 
 console.log("Game.js loaded!"); // DEBUG
 
@@ -360,6 +362,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
