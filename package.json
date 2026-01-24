@@ -1,7 +1,7 @@
 {
-    "name": "neon-arena-online",
+    "name": "Awer-game",
     "version": "1.0.0",
-    "description": "2D Shooter with accounts",
+    "description": "2d strzelenka",
     "main": "server.js",
     "scripts": {
         "start": "node server.js",
@@ -11,6 +11,7 @@
         "express": "^4.18.2",
         "socket.io": "^4.7.2",
         "bcryptjs": "^2.4.3",
-        "express-session": "^1.17.3"
+        "express-session": "^1.17.3",
+        "mongoose": "^8.0.0"
     }
 }
