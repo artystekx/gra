@@ -65,13 +65,111 @@ window.addEventListener('resize', resize);
 resize();
 
 // --- UI Switching Helpers ---
+// --- Menu Buttons ---
+document.getElementById('play-btn').onclick = () => {
+    showScreen('loading-screen');
+    socket.emit('find_game', myUsername);
+};
+
+document.getElementById('shop-btn').onclick = () => {
+    showScreen('shop-screen');
+    socket.emit('get_shop_items');
+};
+
+document.getElementById('inventory-btn').onclick = () => {
+    showScreen('inventory-screen');
+    renderInventory();
+};
+
+document.getElementById('logout-btn').onclick = () => location.reload();
+
+// --- Shop Logic ---
+socket.on('shop_items', (items) => {
+    const list = document.getElementById('shop-list');
+    list.innerHTML = '';
+
+    items.forEach(item => {
+        const div = document.createElement('div');
+        div.style.background = '#222';
+        div.style.padding = '10px';
+        div.style.border = '1px solid #444';
+        div.innerHTML = `
+            <strong style="color:${item.value}">${item.name}</strong><br>
+            Cena: ${item.price}<br>
+            <button onclick="buyItem('${item._id}')">KUP</button>
+        `;
+        list.appendChild(div);
+    });
+});
+
+window.buyItem = (id) => {
+    socket.emit('buy_item', { username: myUsername, itemId: id });
+};
+
+socket.on('shop_msg', msg => {
+    const el = document.getElementById('shop-msg');
+    el.innerText = msg;
+    setTimeout(() => el.innerText = '', 3000);
+});
+
+// --- Inventory Logic ---
+let myInventory = [];
+let myNickColor = '#ffffff';
+
+socket.on('auth_success', (data) => {
+    myUsername = data.username;
+
+    // Zapisz dane z serwera
+    if (data.inventory) myInventory = data.inventory;
+    if (data.nickColor) myNickColor = data.nickColor;
+
+    document.getElementById('current-user').innerText = myUsername;
+    showScreen('menu-screen');
+});
+
+socket.on('inventory_update', (inv) => {
+    myInventory = inv;
+    renderInventory();
+});
+
+socket.on('user_update', (data) => {
+    if (data.nickColor) {
+        myNickColor = data.nickColor;
+        alert('Kolor zmieniony!');
+    }
+});
+
+function renderInventory() {
+    const list = document.getElementById('inventory-list');
+    list.innerHTML = '';
+
+    if (myInventory.length === 0) {
+        list.innerText = "Pusto...";
+        return;
+    }
+
+    myInventory.forEach(item => {
+        if (item.type === 'color') {
+            const btn = document.createElement('button');
+            btn.style.background = item.value;
+            btn.style.color = '#000';
+            btn.innerText = item.name;
+            btn.onclick = () => socket.emit('equip_color', { username: myUsername, color: item.value });
+            list.appendChild(btn);
+        }
+    });
+}
+
+// --- Drawing logic update in game.js ---
+// Find where 'p.username' is drawn and update color
+
+// UI Switching Helpers updated to include new screens
 function showScreen(screenId) {
-    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container'].forEach(id => {
+    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container', 'shop-screen', 'inventory-screen'].forEach(id => {
         document.getElementById(id).classList.add('hidden');
     });
     document.getElementById(screenId).classList.remove('hidden');
 
-    // Resize canvas if game is shown
     if (screenId === 'game-container') resize();
 }
 
@@ -113,25 +211,13 @@ loginBtn.onclick = () => {
     socket.emit('login', { username: u, password: p });
 };
 
-socket.on('auth_success', (data) => {
-    myUsername = data.username;
-    document.getElementById('current-user').innerText = myUsername;
-    showScreen('menu-screen');
-});
-
 socket.on('auth_error', (msg) => {
     authMsg.innerText = msg;
     authMsg.style.color = "#ff6666";
     setAuthLoading(false);
 });
 
-document.getElementById('logout-btn').onclick = () => location.reload();
-
-// --- Lobby Handling ---
-document.getElementById('play-btn').onclick = () => {
-    showScreen('loading-screen');
-    socket.emit('find_game', myUsername);
-};
+// --- Lobby Handling --- (This section is now empty as buttons moved)
 
 socket.on('game_start', (data) => {
     players = data.players;
@@ -327,7 +413,7 @@ function draw() {
 
         // Nazwa
         ctx.shadowBlur = 0;
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = p.nickColor ? p.nickColor : '#fff';
         ctx.font = 'bold 14px Outfit';
         ctx.textAlign = 'center';
         ctx.fillText(p.username, 0, -35);
@@ -362,6 +448,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
