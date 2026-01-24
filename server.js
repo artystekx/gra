@@ -116,9 +116,31 @@ io.on('connection', (socket) => {
             const newItem = await ShopItem.create(itemData);
             io.emit('shop_update'); // Powiadom wszystkich o nowym przedmiocie
             socket.emit('admin_msg', 'Przedmiot dodany!');
+            // Odśwież listę u admina
+            const items = await ShopItem.find({});
+            socket.emit('admin_item_list', items);
         } catch (e) {
             socket.emit('admin_msg', 'Błąd dodawania przedmiotu');
         }
+    });
+
+    socket.on('admin_delete_item', async (id) => {
+        try {
+            await ShopItem.findByIdAndDelete(id);
+            io.emit('shop_update'); // Odśwież sklep u graczy
+            socket.emit('admin_msg', 'Przedmiot usunięty!');
+            // Odśwież listę u admina
+            const items = await ShopItem.find({});
+            socket.emit('admin_item_list', items);
+        } catch (e) {
+            console.error(e);
+            socket.emit('admin_msg', 'Błąd usuwania');
+        }
+    });
+
+    socket.on('admin_get_items', async () => {
+        const items = await ShopItem.find({});
+        socket.emit('admin_item_list', items);
     });
 
     // --- SHOP ---
@@ -348,6 +370,8 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
+
 
 
 
