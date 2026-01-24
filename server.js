@@ -66,16 +66,21 @@ io.on('connection', (socket) => {
     socket.on('move', (data) => {
         if (socket.roomId && rooms[socket.roomId]) {
             const room = rooms[socket.roomId];
+            // Serwer jest "autorytatywny" - zapisuje pozycję, żeby nowi gracze/reconnect widzieli stan
             if (room.players[socket.id]) {
                 room.players[socket.id].x = data.x;
                 room.players[socket.id].y = data.y;
+                // Wysyłamy do innych w pokoju (nie do siebie, bo klient ma predykcję)
                 socket.to(socket.roomId).emit('player_moved', { id: socket.id, x: data.x, y: data.y });
             }
         }
     });
 
     socket.on('shoot', (bulletData) => {
-        if (socket.roomId) io.to(socket.roomId).emit('new_bullet', bulletData);
+        // Upewniamy się, że gracz jest w pokoju
+        if (socket.roomId && rooms[socket.roomId]) {
+            io.to(socket.roomId).emit('new_bullet', bulletData);
+        }
     });
 
     socket.on('hit', ({ targetId }) => {
@@ -84,37 +89,70 @@ io.on('connection', (socket) => {
             const shooter = room.players[socket.id];
             const target = room.players[targetId];
 
-            if (shooter && target) {
-                shooter.score += 10;
-                target.x = Math.random() * 700 + 50;
-                target.y = Math.random() * 500 + 50;
-                io.to(socket.roomId).emit('player_hit', {
-                    targetId, shooterId: socket.id,
-                    newScore: shooter.score,
-                    respawnX: target.x, respawnY: target.y
-                });
+            if (shooter && target && target.hp > 0) {
+                target.hp -= 10;
+
+                // Aktualizuj wynik strzelca (opcjonalnie, skoro gra kończy się śmiercią)
+                // shooter.score += 10; 
+
+                // Sprawdź czy koniec gry
+                if (target.hp <= 0) {
+                    target.hp = 0;
+                    io.to(socket.roomId).emit('game_over', {
+                        winnerId: shooter.id,
+                        loserId: target.id
+                    });
+                    // Usuwamy pokój z aktywnych po chwili lub czekamy na wyjście
+                    // (Logika wyjścia jest w kliencie)
+                } else {
+                    // Aktualizacja HP i respawn (JEŚLI gra ma być kontynuowana po trafieniu, 
+                    // ale w systemie "deadmatch do śmierci" nie trzeba respawnować po każdym strzale.
+                    // Użytkownik pisał "50hp", więc zakładam, że nie ginie na raz, tylko traci HP.
+                    // Nie resetujemy pozycji (respawnX), chyba że tak chcesz.
+                    // Zostawiam respawn, żeby nie był spamowany strzałami w miejscu.
+                    target.x = Math.random() * 700 + 50;
+                    target.y = Math.random() * 500 + 50;
+
+                    io.to(socket.roomId).emit('player_hit', {
+                        targetId,
+                        shooterId: socket.id,
+                        newHp: target.hp,
+                        respawnX: target.x,
+                        respawnY: target.y
+                    });
+                }
             }
         }
+    });
+
+    socket.on('leave_room', () => {
+        handleDisconnect(socket);
     });
 
     socket.on('disconnect', () => {
-        clearTimeout(socket.gameTimer);
-        const lIndex = lobby.findIndex(p => p.id === socket.id);
-        if (lIndex !== -1) lobby.splice(lIndex, 1);
-
-        if (socket.roomId && rooms[socket.roomId]) {
-            const room = rooms[socket.roomId];
-            delete room.players[socket.id];
-            socket.to(socket.roomId).emit('player_disconnected', socket.id);
-            if (Object.keys(room.players).length === 0 || (Object.keys(room.players).length === 1 && room.hasBot)) {
-                delete rooms[socket.roomId];
-            }
-        }
+        handleDisconnect(socket);
     });
 });
 
+function handleDisconnect(socket) {
+    clearTimeout(socket.gameTimer);
+    const lIndex = lobby.findIndex(p => p.id === socket.id);
+    if (lIndex !== -1) lobby.splice(lIndex, 1);
+
+    if (socket.roomId && rooms[socket.roomId]) {
+        const room = rooms[socket.roomId];
+        delete room.players[socket.id];
+        socket.to(socket.roomId).emit('player_disconnected', socket.id);
+
+        // Jeśli lobby puste lub sam bot został - usuń pokój
+        if (Object.keys(room.players).length === 0 || (Object.keys(room.players).length === 1 && room.hasBot)) {
+            delete rooms[socket.roomId];
+        }
+    }
+}
+
 function createRoom(p1, p2) {
-    const roomId = `room_${p1.id}`;
+    const roomId = `room_${p1.id}_${Date.now()}`;
     p1.socket.join(roomId);
     p2.socket.join(roomId);
     p1.socket.roomId = roomId;
@@ -123,8 +161,8 @@ function createRoom(p1, p2) {
     const roomData = {
         id: roomId,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, score: 0 },
-            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, score: 0 }
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50 },
+            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50 }
         }
     };
     rooms[roomId] = roomData;
@@ -132,7 +170,7 @@ function createRoom(p1, p2) {
 }
 
 function createRoomWithBot(p1) {
-    const roomId = `room_bot_${p1.id}`;
+    const roomId = `room_bot_${p1.id}_${Date.now()}`;
     p1.socket.join(roomId);
     p1.socket.roomId = roomId;
 
@@ -140,8 +178,8 @@ function createRoomWithBot(p1) {
         id: roomId,
         hasBot: true,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, score: 0 },
-            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', score: 0, isBot: true }
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50 },
+            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true }
         }
     };
     rooms[roomId] = roomData;
