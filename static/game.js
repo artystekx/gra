@@ -7,10 +7,36 @@ const menuScreen = document.getElementById('menu-screen');
 
 console.log("Game.js loaded!"); // DEBUG
 
-const socket = io();
+const socket = io({
+    reconnection: true,
+    reconnectionAttempts: 5
+});
+
+// Pokaż status połączenia od razu na ekranie
+authMsg.innerText = "Łączenie z serwerem gry...";
+authMsg.style.color = "orange";
 
 socket.on('connect', () => {
-    console.log("Socket connected to server!", socket.id);
+    console.log("Socket connected!", socket.id);
+    authMsg.innerText = "Połączono z serwerem. Możesz grać!";
+    authMsg.style.color = "green";
+
+    // Po 2 sekundach wyczyść komunikat, jeśli to tylko info o połączeniu
+    setTimeout(() => {
+        if (authMsg.innerText.includes("Połączono")) authMsg.innerText = "";
+    }, 2000);
+});
+
+socket.on('connect_error', (err) => {
+    console.error("Connection error:", err);
+    authMsg.innerText = "Błąd połączenia z serwerem! (Socket.IO)";
+    authMsg.style.color = "red";
+    setAuthLoading(false);
+});
+
+socket.on('disconnect', () => {
+    authMsg.innerText = "Rozłączono z serwerem.";
+    authMsg.style.color = "red";
 });
 
 let myId = null;
@@ -334,6 +360,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
