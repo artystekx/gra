@@ -147,16 +147,11 @@ io.on('connection', (socket) => {
                 loserId: target.id
             });
         } else {
-            // Respawn gracza
-            target.x = Math.random() * 700 + 50;
-            target.y = Math.random() * 500 + 50;
-
+            // Nie zmieniamy pozycji (brak respawnu w losowym miejscu)
             io.to(room.id).emit('player_hit', {
                 targetId: target.id,
                 shooterId: shooter.id,
-                newHp: target.hp,
-                respawnX: target.x,
-                respawnY: target.y
+                newHp: target.hp
             });
         }
     }
@@ -253,5 +248,7 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
+
 
 
