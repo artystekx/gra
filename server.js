@@ -8,10 +8,25 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
 
+const mongoose = require('mongoose');
+
+// Połączenie z MongoDB (lokalnie lub Atlas)
+const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://janekk1388:jasiuaga1@cluster0.66a27ay.mongodb.net/?appName=Cluster0';
+
+mongoose.connect(MONGO_URI)
+    .then(() => console.log('MongoDB connected'))
+    .catch(err => console.error('MongoDB error:', err));
+
+const UserSchema = new mongoose.Schema({
+    username: { type: String, unique: true, required: true },
+    password: { type: String, required: true },
+    highscore: { type: Number, default: 0 }
+});
+const User = mongoose.model('User', UserSchema);
+
 app.use(express.static('static'));
 app.use(express.json());
 
-const users = {};
 const rooms = {}; // Aktywne pokoje 1v1
 const lobby = []; // Gracze czekający na grę
 
@@ -24,18 +39,34 @@ app.get('/', (req, res) => {
 io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
 
-    socket.on('register', ({ username, password }) => {
-        if (users[username]) return socket.emit('auth_error', 'Użytkownik istnieje');
-        users[username] = { username, password: bcrypt.hashSync(password, 10), highscore: 0 };
-        socket.emit('auth_success', { username });
+    socket.on('register', async ({ username, password }) => {
+        if (password.length < 7) return socket.emit('auth_error', 'Hasło min. 7 znaków');
+
+        try {
+            const hashedPassword = bcrypt.hashSync(password, 10);
+            await User.create({ username, password: hashedPassword });
+            socket.emit('auth_success', { username });
+        } catch (err) {
+            if (err.code === 11000) { // Duplicate key error
+                socket.emit('auth_error', 'Użytkownik istnieje');
+            } else {
+                console.error(err);
+                socket.emit('auth_error', 'Błąd serwera');
+            }
+        }
     });
 
-    socket.on('login', ({ username, password }) => {
-        const user = users[username];
-        if (user && bcrypt.compareSync(password, user.password)) {
-            socket.emit('auth_success', { username });
-        } else {
-            socket.emit('auth_error', 'Błędne dane');
+    socket.on('login', async ({ username, password }) => {
+        try {
+            const user = await User.findOne({ username });
+            if (user && bcrypt.compareSync(password, user.password)) {
+                socket.emit('auth_success', { username });
+            } else {
+                socket.emit('auth_error', 'Błędne dane');
+            }
+        } catch (err) {
+            console.error(err);
+            socket.emit('auth_error', 'Błąd logowania');
         }
     });
 
@@ -90,40 +121,45 @@ io.on('connection', (socket) => {
             const target = room.players[targetId];
 
             if (shooter && target && target.hp > 0) {
-                target.hp -= 10;
-
-                // Aktualizuj wynik strzelca (opcjonalnie, skoro gra kończy się śmiercią)
-                // shooter.score += 10; 
-
-                // Sprawdź czy koniec gry
-                if (target.hp <= 0) {
-                    target.hp = 0;
-                    io.to(socket.roomId).emit('game_over', {
-                        winnerId: shooter.id,
-                        loserId: target.id
-                    });
-                    // Usuwamy pokój z aktywnych po chwili lub czekamy na wyjście
-                    // (Logika wyjścia jest w kliencie)
-                } else {
-                    // Aktualizacja HP i respawn (JEŚLI gra ma być kontynuowana po trafieniu, 
-                    // ale w systemie "deadmatch do śmierci" nie trzeba respawnować po każdym strzale.
-                    // Użytkownik pisał "50hp", więc zakładam, że nie ginie na raz, tylko traci HP.
-                    // Nie resetujemy pozycji (respawnX), chyba że tak chcesz.
-                    // Zostawiam respawn, żeby nie był spamowany strzałami w miejscu.
-                    target.x = Math.random() * 700 + 50;
-                    target.y = Math.random() * 500 + 50;
-
-                    io.to(socket.roomId).emit('player_hit', {
-                        targetId,
-                        shooterId: socket.id,
-                        newHp: target.hp,
-                        respawnX: target.x,
-                        respawnY: target.y
-                    });
-                }
+                applyDamage(room, shooter, target);
             }
         }
     });
+
+    socket.on('bot_hit', () => {
+        if (socket.roomId && rooms[socket.roomId]) {
+            const room = rooms[socket.roomId];
+            const target = room.players[socket.id]; // Player is the target
+            const bot = room.players[BOT_ID];
+
+            if (target && bot && target.hp > 0) {
+                applyDamage(room, bot, target);
+            }
+        }
+    });
+
+    function applyDamage(room, shooter, target) {
+        target.hp -= 10;
+        if (target.hp <= 0) {
+            target.hp = 0;
+            io.to(room.id).emit('game_over', {
+                winnerId: shooter.id,
+                loserId: target.id
+            });
+        } else {
+            // Respawn gracza
+            target.x = Math.random() * 700 + 50;
+            target.y = Math.random() * 500 + 50;
+
+            io.to(room.id).emit('player_hit', {
+                targetId: target.id,
+                shooterId: shooter.id,
+                newHp: target.hp,
+                respawnX: target.x,
+                respawnY: target.y
+            });
+        }
+    }
 
     socket.on('leave_room', () => {
         handleDisconnect(socket);
@@ -217,4 +253,5 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
