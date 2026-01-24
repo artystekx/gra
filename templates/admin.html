@@ -86,6 +86,10 @@
 
         <button onclick="addItem()">Dodaj Przedmiot</button>
         <p id="admin-msg" style="color:green; margin-top:10px"></p>
+
+        <hr style="border-color: #333; margin: 20px 0;">
+        <h3>Aktualne przedmioty:</h3>
+        <div id="items-list" style="max-height: 200px; overflow-y: auto;"></div>
     </div>
 
     <script>
@@ -100,10 +104,31 @@
         socket.on('admin_success', () => {
             document.getElementById('login-screen').classList.add('hidden');
             document.getElementById('admin-panel').classList.remove('hidden');
+            socket.emit('admin_get_items'); // Pobierz listę po zalogowaniu
         });
 
         socket.on('admin_error', msg => document.getElementById('msg').innerText = msg);
         socket.on('admin_msg', msg => document.getElementById('admin-msg').innerText = msg);
+
+        socket.on('admin_item_list', items => {
+            const list = document.getElementById('items-list');
+            list.innerHTML = '';
+            items.forEach(item => {
+                const div = document.createElement('div');
+                div.style.background = '#000';
+                div.style.padding = '8px';
+                div.style.marginBottom = '5px';
+                div.style.display = 'flex';
+                div.style.justifyContent = 'space-between';
+                div.style.alignItems = 'center';
+
+                div.innerHTML = `
+                    <span>${item.name} (${item.price})</span>
+                    <button onclick="deleteItem('${item._id}')" style="width:auto; padding:5px 10px; margin:0; background:#ff4444; color:white;">USUŃ</button>
+                `;
+                list.appendChild(div);
+            });
+        });
 
         function addItem() {
             const name = document.getElementById('item-name').value;
@@ -112,6 +137,12 @@
             const price = document.getElementById('item-price').value;
 
             socket.emit('admin_add_item', { name, type, value, price });
+        }
+
+        function deleteItem(id) {
+            if (confirm('Chcesz usunąć ten przedmiot?')) {
+                socket.emit('admin_delete_item', id);
+            }
         }
     </script>
 
