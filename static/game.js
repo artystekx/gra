@@ -48,6 +48,7 @@ document.getElementById('register-btn').onclick = () => {
     const u = document.getElementById('username').value;
     const p = document.getElementById('password').value;
     if (u.length < 3) return authMsg.innerText = "Nick min. 3 znaki";
+    if (p.length < 7) return authMsg.innerText = "Hasło min. 7 znaków";
     socket.emit('register', { username: u, password: p });
 };
 
@@ -203,15 +204,22 @@ function update() {
         b.y += Math.sin(b.angle) * b.speed;
 
         Object.values(players).forEach(p => {
-            if (p.id !== b.owner) {
-                const d = Math.sqrt((b.x - p.x) ** 2 + (b.y - p.y) ** 2);
-                if (d < 25) {
-                    if (b.owner === myId) socket.emit('hit', { targetId: p.id });
+            // Check collision
+            const d = Math.sqrt((b.x - p.x) ** 2 + (b.y - p.y) ** 2);
+            if (d < 25) {
+                // Case 1: I shot someone else
+                if (b.owner === myId && p.id !== myId) {
+                    socket.emit('hit', { targetId: p.id });
+                    bullets.splice(i, 1);
+                }
+                // Case 2: Bot shot ME
+                else if (b.owner === 'BOT_AI' && p.id === myId) {
+                    socket.emit('bot_hit');
                     bullets.splice(i, 1);
                 }
             }
         });
-        if (b && (b.x < 0 || b.x > GAME_WIDTH || b.y < 0 || b.y > GAME_HEIGHT)) bullets.splice(i, 1);
+        if (bullets[i] && (b.x < 0 || b.x > GAME_WIDTH || b.y < 0 || b.y > GAME_HEIGHT)) bullets.splice(i, 1);
     }
 
     // Effects
@@ -291,6 +299,8 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
+
 
 
 
