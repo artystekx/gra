@@ -4,64 +4,65 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AwerGame 1.0 BETA</title>
+    <title>AwerGame</title>
     <link rel="stylesheet" href="style.css">
     <script src="/socket.io/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
 </head>
 
 <body>
-    <!-- Ekran logowania -->
-    <div id="auth-screen">
-        <div class="auth-box">
-            <h1>Neon Arena</h1>
-            <input type="text" id="username" placeholder="Login">
+
+    <!-- 1. LOGOWANIE (Domyślnie widoczne) -->
+    <div id="auth-screen" class="screen">
+        <div class="box">
+            <h1>AwerGame</h1>
+            <input type="text" id="username" placeholder="Twój nick">
             <input type="password" id="password" placeholder="Hasło">
-            <div class="auth-buttons">
-                <button id="login-btn">Zaloguj</button>
-                <button id="register-btn">Zarejestruj</button>
+            <div class="row">
+                <button id="login-btn" style="flex:1">Zaloguj</button>
+                <button id="register-btn" style="flex:1">Zarejestruj</button>
             </div>
-            <p id="auth-msg"></p>
+            <p id="auth-msg" style="color: #ff6666; margin-top: 10px;"></p>
         </div>
     </div>
 
-    <!-- Menu Główne -->
+    <!-- 2. MENU GŁÓWNE (Domyślnie ukryte) -->
     <div id="menu-screen" class="screen hidden">
-        <div class="menu-box">
-            <h1>Witaj, <span id="current-user"></span></h1>
-            <div class="menu-grid">
-                <button id="play-btn" class="primary">ZAGRAJ (1v1)</button>
-                <button disabled>SKLEP (wkrótce)</button>
-                <button disabled>POSTACIE (wkrótce)</button>
-                <button disabled>STATYSTYKI (wkrótce)</button>
+        <div class="box">
+            <h2>Witaj, <span id="current-user" style="color:var(--accent-color)">Gracz</span></h2>
+            <div class="button-group">
+                <button id="play-btn" class="primary">⚔️ ZAGRAJ (1v1)</button>
+                <button disabled>🛒 SKLEP</button>
+                <button disabled>👤 POSTACIE</button>
+                <button disabled>📊 STATYSTYKI</button>
                 <button id="logout-btn" class="danger">WYLOGUJ</button>
             </div>
         </div>
     </div>
 
-    <!-- Matchmaking -->
+    <!-- 3. LOBBY / SEARCHING (Domyślnie ukryte) -->
     <div id="loading-screen" class="screen hidden">
-        <div class="loader-box">
-            <h2>Wyszukiwanie przeciwnika...</h2>
+        <div class="box">
+            <h2>Szukanie rywala...</h2>
             <div class="spinner"></div>
-            <p>Jeśli nikt nie dołączy w ciągu 30s, zagrasz z AI.</p>
+            <p style="opacity: 0.7; font-size: 0.9rem;">Maksymalny czas oczekiwania: 30s</p>
         </div>
     </div>
 
-    <!-- Game Over -->
+    <!-- 4. GAME OVER (Domyślnie ukryte) -->
     <div id="game-over-screen" class="screen hidden">
-        <div class="menu-box">
-            <h1 id="game-result-title">KONIEC GRY</h1>
-            <p id="game-result-msg"></p>
-            <button id="back-to-lobby-btn" class="primary">WRÓĆ DO LOBBY</button>
+        <div class="box">
+            <h1 id="game-result-title">KONIEC</h1>
+            <p id="game-result-msg" style="margin-bottom: 20px;">...</p>
+            <button id="back-to-lobby-btn" class="primary">WRÓĆ DO MENU</button>
         </div>
     </div>
 
-    <!-- Gra -->
+    <!-- 5. GRA (Domyślnie ukryte) -->
     <div id="game-container" class="hidden">
         <div id="ui-overlay">
-            <div id="score-board">HP: <span id="hp-display">50</span> / 50</div>
-            <div id="players-count">Pokój: 1v1</div>
+            <div class="hud-item">❤️ HP: <span id="hp-display">50</span></div>
+            <div class="hud-item">🏆 Wynik: <span id="score">0</span></div>
         </div>
         <canvas id="gameCanvas"></canvas>
     </div>
