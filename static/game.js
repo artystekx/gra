@@ -1,14 +1,16 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const scoreElement = document.getElementById('score');
-const countElement = document.getElementById('count');
 const authScreen = document.getElementById('auth-screen');
+const menuScreen = document.getElementById('menu-screen');
+const loadingScreen = document.getElementById('loading-screen');
 const gameContainer = document.getElementById('game-container');
 const authMsg = document.getElementById('auth-msg');
 
 const socket = io();
 
 let myId = null;
+let myUsername = "";
 let players = {};
 let bullets = [];
 let particles = [];
@@ -17,7 +19,6 @@ const keys = {};
 let lastMoveEmit = 0;
 let isGameStarted = false;
 
-// Fixed dimensions
 const GAME_WIDTH = 800;
 const GAME_HEIGHT = 600;
 
@@ -31,11 +32,11 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// Auth Logic
+// --- Auth Handling ---
 document.getElementById('register-btn').onclick = () => {
     const u = document.getElementById('username').value;
     const p = document.getElementById('password').value;
-    if (u.length < 3) return authMsg.innerText = "Login za krótki";
+    if (u.length < 3) return authMsg.innerText = "Minimum 3 znaki";
     socket.emit('register', { username: u, password: p });
 };
 
@@ -46,26 +47,41 @@ document.getElementById('login-btn').onclick = () => {
 };
 
 socket.on('auth_success', (data) => {
+    myUsername = data.username;
     authScreen.style.display = 'none';
+    menuScreen.style.display = 'flex';
+    document.getElementById('current-user').innerText = myUsername;
+});
+
+socket.on('auth_error', (msg) => authMsg.innerText = msg);
+
+document.getElementById('logout-btn').onclick = () => location.reload();
+
+// --- Lobby Handling ---
+document.getElementById('play-btn').onclick = () => {
+    menuScreen.style.display = 'none';
+    loadingScreen.style.display = 'flex';
+    socket.emit('find_game', myUsername);
+};
+
+socket.on('game_start', (data) => {
+    loadingScreen.style.display = 'none';
     gameContainer.style.display = 'flex';
-    document.getElementById('current-user').innerText = data.username;
+    players = data.players;
+    Object.values(players).forEach(p => { p.targetX = p.x; p.targetY = p.y; });
+    myId = socket.id;
     isGameStarted = true;
-    socket.emit('start_game', data.username);
+    requestAnimationFrame(gameLoop);
 });
 
-socket.on('auth_error', (msg) => {
-    authMsg.innerText = msg;
-});
-
-// Input handling
+// --- In-Game Logic ---
 window.addEventListener('keydown', e => keys[e.code] = true);
 window.addEventListener('keyup', e => keys[e.code] = false);
 
 window.addEventListener('mousedown', e => {
-    if (!isGameStarted || !myId || !players[myId]) return;
+    if (!isGameStarted || !players[myId]) return;
     const player = players[myId];
 
-    // Calculate click coordinates relative to canvas scale
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
@@ -75,42 +91,11 @@ window.addEventListener('mousedown', e => {
     const angle = Math.atan2(mouseY - player.y, mouseX - player.x);
 
     const bullet = {
-        x: player.x + Math.cos(angle) * 30,
-        y: player.y + Math.sin(angle) * 30,
-        angle: angle,
-        speed: 12,
-        owner: myId,
-        id: Math.random().toString(36).substr(2, 9)
+        x: player.x, y: player.y, angle, speed: 12, owner: myId, id: Math.random().toString(36).substr(2, 9)
     };
 
-    muzzleFlashes.push({
-        x: player.x + Math.cos(angle) * 25,
-        y: player.y + Math.sin(angle) * 25,
-        angle: angle,
-        life: 1.0,
-        color: player.color
-    });
-
+    muzzleFlashes.push({ x: player.x, y: player.y, angle, life: 1.0, color: player.color });
     socket.emit('shoot', bullet);
-});
-
-// Socket events
-socket.on('init', data => {
-    myId = data.id;
-    players = data.players;
-    Object.values(players).forEach(p => { p.targetX = p.x; p.targetY = p.y; });
-    updatePlayerCount();
-});
-
-socket.on('new_player', player => {
-    player.targetX = player.x; player.targetY = player.y;
-    players[player.id] = player;
-    updatePlayerCount();
-});
-
-socket.on('player_disconnected', id => {
-    delete players[id];
-    updatePlayerCount();
 });
 
 socket.on('player_moved', data => {
@@ -120,9 +105,7 @@ socket.on('player_moved', data => {
     }
 });
 
-socket.on('new_bullet', bullet => {
-    bullets.push(bullet);
-});
+socket.on('new_bullet', b => bullets.push(b));
 
 socket.on('player_hit', data => {
     if (players[data.targetId]) {
@@ -136,121 +119,128 @@ socket.on('player_hit', data => {
     if (data.shooterId === myId) scoreElement.innerText = data.newScore;
 });
 
+socket.on('player_disconnected', id => delete players[id]);
+
 function createExplosion(x, y, color) {
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 20; i++) {
         particles.push({
-            x, y, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10,
-            radius: Math.random() * 4 + 1, color, life: 1.0
+            x, y, vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.5) * 12,
+            radius: Math.random() * 6 + 2, color, life: 1.0
         });
     }
-}
-
-function updatePlayerCount() {
-    countElement.innerText = Object.keys(players).length;
 }
 
 function update() {
     if (!isGameStarted) return;
     const now = Date.now();
 
-    // Interpolation
+    // Player Interpolation
     Object.values(players).forEach(p => {
         if (p.id !== myId) {
-            p.x += (p.targetX - p.x) * 0.2;
-            p.y += (p.targetY - p.y) * 0.2;
+            p.x += (p.targetX - p.x) * 0.25;
+            p.y += (p.targetY - p.y) * 0.25;
         }
     });
 
-    // Self movement
-    if (myId && players[myId]) {
+    // Movement
+    if (players[myId]) {
         const p = players[myId];
-        const speed = 6;
+        const speed = 5;
         let moved = false;
-        if (keys['KeyW'] || keys['ArrowUp']) { p.y -= speed; moved = true; }
-        if (keys['KeyS'] || keys['ArrowDown']) { p.y += speed; moved = true; }
-        if (keys['KeyA'] || keys['ArrowLeft']) { p.x -= speed; moved = true; }
-        if (keys['KeyD'] || keys['ArrowRight']) { p.x += speed; moved = true; }
+        if (keys['KeyW']) { p.y -= speed; moved = true; }
+        if (keys['KeyS']) { p.y += speed; moved = true; }
+        if (keys['KeyA']) { p.x -= speed; moved = true; }
+        if (keys['KeyD']) { p.x += speed; moved = true; }
 
         p.x = Math.max(20, Math.min(p.x, GAME_WIDTH - 20));
         p.y = Math.max(20, Math.min(p.y, GAME_HEIGHT - 20));
 
-        if (moved && now - lastMoveEmit > 30) { // Now 30ms for super smoothness!
+        if (moved && now - lastMoveEmit > 30) {
             socket.emit('move', { x: p.x, y: p.y });
             lastMoveEmit = now;
         }
     }
 
-    // Bullets & Particles
+    // Bullets
     for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
         b.x += Math.cos(b.angle) * b.speed;
         b.y += Math.sin(b.angle) * b.speed;
+
         Object.values(players).forEach(p => {
             if (p.id !== b.owner) {
-                const dist = Math.sqrt((b.x - p.x) ** 2 + (b.y - p.y) ** 2);
-                if (dist < 23) {
-                    if (b.owner === myId) socket.emit('hit', { targetId: p.id, shooterId: myId });
+                const d = Math.sqrt((b.x - p.x) ** 2 + (b.y - p.y) ** 2);
+                if (d < 25) {
+                    if (b.owner === myId) socket.emit('hit', { targetId: p.id });
                     bullets.splice(i, 1);
                 }
             }
         });
-        if (b.x < -100 || b.x > GAME_WIDTH + 100 || b.y < -100 || b.y > GAME_HEIGHT + 100) bullets.splice(i, 1);
+        if (b && (b.x < 0 || b.x > GAME_WIDTH || b.y < 0 || b.y > GAME_HEIGHT)) bullets.splice(i, 1);
     }
 
-    for (let i = particles.length - 1; i >= 0; i--) {
-        particles[i].x += particles[i].vx;
-        particles[i].y += particles[i].vy;
-        particles[i].life -= 0.02;
-        if (particles[i].life <= 0) particles.splice(i, 1);
-    }
-    for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
-        muzzleFlashes[i].life -= 0.1;
-        if (muzzleFlashes[i].life <= 0) muzzleFlashes.splice(i, 1);
-    }
+    // Effects
+    particles.forEach((p, i) => {
+        p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+    muzzleFlashes.forEach((f, i) => {
+        f.life -= 0.15;
+        if (f.life <= 0) muzzleFlashes.splice(i, 1);
+    });
 }
 
 function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!isGameStarted) return;
+    ctx.fillStyle = '#050508';
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    // Grid
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
-    for (let i = 0; i < GAME_WIDTH; i += 50) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, GAME_HEIGHT); ctx.stroke(); }
-    for (let i = 0; i < GAME_HEIGHT; i += 50) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(GAME_WIDTH, i); ctx.stroke(); }
+    // Retro Grid
+    ctx.strokeStyle = '#111';
+    for (let i = 0; i < GAME_WIDTH; i += 40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, GAME_HEIGHT); ctx.stroke(); }
+    for (let i = 0; i < GAME_HEIGHT; i += 40) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(GAME_WIDTH, i); ctx.stroke(); }
 
-    // Visuals
-    muzzleFlashes.forEach(f => {
-        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.angle);
-        ctx.fillStyle = f.color; ctx.globalAlpha = f.life;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(20, -10); ctx.lineTo(30, 0); ctx.lineTo(20, 10); ctx.closePath(); ctx.fill();
+    // Bullets (Glowy Pixels)
+    bullets.forEach(b => {
+        ctx.fillStyle = '#fff';
+        ctx.shadowBlur = 10; ctx.shadowColor = '#fff';
+        ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
+    });
+
+    // Players (Retro Squares/Circles)
+    Object.values(players).forEach(p => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = p.color;
+        ctx.shadowBlur = 20; ctx.shadowColor = p.color;
+
+        // Ciało
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+
+        // Nazwa
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px Outfit';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.username, 0, -30);
+
         ctx.restore();
     });
 
+    // Explosions
     particles.forEach(p => {
         ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(p.x, p.y, p.radius, p.radius);
     });
     ctx.globalAlpha = 1.0;
-
-    bullets.forEach(b => {
-        ctx.fillStyle = '#fff'; ctx.shadowBlur = 10; ctx.shadowColor = '#fff';
-        ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI * 2); ctx.fill();
-    });
-
-    // Players
-    Object.values(players).forEach(p => {
-        ctx.save(); ctx.translate(p.x, p.y);
-        ctx.fillStyle = p.color; ctx.shadowBlur = 20; ctx.shadowColor = p.color;
-        ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Outfit'; ctx.textAlign = 'center';
-        ctx.fillText(p.username, 0, -30);
-        ctx.restore();
-    });
-
-    ctx.shadowBlur = 0;
-    requestAnimationFrame(() => { update(); draw(); });
 }
 
-draw();
+function gameLoop() {
+    if (!isGameStarted) return;
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
