@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Admina - AwerGame</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            background: #111;
+            color: #eee;
+            font-family: 'Outfit', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 2rem;
+            border-radius: 12px;
+            border: 1px solid #333;
+            width: 400px;
+        }
+
+        input,
+        select {
+            display: block;
+            width: 100%;
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #00ff88;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            color: #000;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background: #00cc66;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="login-screen" class="box">
+        <h2>Panel Admina</h2>
+        <input type="text" id="admin-login" placeholder="Login">
+        <input type="password" id="admin-pass" placeholder="Hasło">
+        <button onclick="login()">Zaloguj</button>
+        <p id="msg" style="color:red; margin-top:10px"></p>
+    </div>
+
+    <div id="admin-panel" class="box hidden">
+        <h2>Zarządzanie Sklepem</h2>
+        <p>Dodaj nowy przedmiot do sklepu:</p>
+
+        <input type="text" id="item-name" placeholder="Nazwa przedmiotu (np. Zielony Nick)">
+
+        <label>Typ:</label>
+        <select id="item-type">
+            <option value="color">Kolor Nicku</option>
+        </select>
+
+        <input type="text" id="item-value" placeholder="Wartość (np. #00ff00 lub green)">
+        <input type="number" id="item-price" placeholder="Cena (0 = za darmo)" value="0">
+
+        <button onclick="addItem()">Dodaj Przedmiot</button>
+        <p id="admin-msg" style="color:green; margin-top:10px"></p>
+    </div>
+
+    <script>
+        const socket = io();
+
+        function login() {
+            const l = document.getElementById('admin-login').value;
+            const p = document.getElementById('admin-pass').value;
+            socket.emit('admin_login', { login: l, password: p });
+        }
+
+        socket.on('admin_success', () => {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('admin-panel').classList.remove('hidden');
+        });
+
+        socket.on('admin_error', msg => document.getElementById('msg').innerText = msg);
+        socket.on('admin_msg', msg => document.getElementById('admin-msg').innerText = msg);
+
+        function addItem() {
+            const name = document.getElementById('item-name').value;
+            const type = document.getElementById('item-type').value;
+            const value = document.getElementById('item-value').value;
+            const price = document.getElementById('item-price').value;
+
+            socket.emit('admin_add_item', { name, type, value, price });
+        }
+    </script>
+
+</body>
+
+</html>
