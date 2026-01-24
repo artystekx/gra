@@ -32,8 +32,8 @@
             <h2>Witaj, <span id="current-user" style="color:var(--accent-color)">Gracz</span></h2>
             <div class="button-group">
                 <button id="play-btn" class="primary">⚔️ ZAGRAJ (1v1)</button>
-                <button disabled>🛒 SKLEP</button>
-                <button disabled>👤 POSTACIE</button>
+                <button id="shop-btn">🛒 SKLEP</button>
+                <button id="inventory-btn">👤 EKWIPUNEK</button>
                 <button disabled>📊 STATYSTYKI</button>
                 <button id="logout-btn" class="danger">WYLOGUJ</button>
             </div>
@@ -46,6 +46,33 @@
             <h2>Szukanie rywala...</h2>
             <div class="spinner"></div>
             <p style="opacity: 0.7; font-size: 0.9rem;">Maksymalny czas oczekiwania: 30s</p>
+        </div>
+    </div>
+
+    <!-- SKLEP (Domyślnie ukryte) -->
+    <div id="shop-screen" class="screen hidden">
+        <div class="box" style="width: 500px;">
+            <h2>Sklep</h2>
+            <p id="shop-msg" style="color: #00ff88; min-height: 20px;"></p>
+            <div id="shop-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+                <!-- Przedmioty będą tu generowane -->
+            </div>
+            <button class="danger" onclick="showScreen('menu-screen')">WRÓĆ</button>
+        </div>
+    </div>
+
+    <!-- EKWIPUNEK (Domyślnie ukryte) -->
+    <div id="inventory-screen" class="screen hidden">
+        <div class="box" style="width: 500px;">
+            <h2>Twoje Przedmioty</h2>
+            <p>Kliknij kolor, aby ustawić:</p>
+            <div id="inventory-list"
+                style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+                <!-- Ekwipunek tu -->
+            </div>
+            <button class="primary"
+                onclick="socket.emit('equip_color', { username: myUsername, color: '#ffffff' })">RESETUJ KOLOR</button>
+            <button class="danger" onclick="showScreen('menu-screen')">WRÓĆ</button>
         </div>
     </div>
 
