@@ -40,32 +40,45 @@ io.on('connection', (socket) => {
     console.log('User connected:', socket.id);
 
     socket.on('register', async ({ username, password }) => {
-        if (password.length < 7) return socket.emit('auth_error', 'Hasło min. 7 znaków');
+        console.log(`[DEBUG] Register request for: ${username}`);
+        if (password.length < 7) {
+            console.log('[DEBUG] Password too short');
+            return socket.emit('auth_error', 'Hasło min. 7 znaków');
+        }
 
         try {
+            console.log('[DEBUG] Hashing password...');
             const hashedPassword = bcrypt.hashSync(password, 10);
+            console.log('[DEBUG] Creating user in DB...');
             await User.create({ username, password: hashedPassword });
+            console.log(`[DEBUG] User ${username} created successfully! Emitting auth_success.`);
             socket.emit('auth_success', { username });
         } catch (err) {
-            if (err.code === 11000) { // Duplicate key error
+            console.error('[DEBUG] Register Error:', err);
+            if (err.code === 11000) {
                 socket.emit('auth_error', 'Użytkownik istnieje');
             } else {
-                console.error(err);
-                socket.emit('auth_error', 'Błąd serwera');
+                socket.emit('auth_error', 'Błąd serwera (sprawdź logi)');
             }
         }
     });
 
     socket.on('login', async ({ username, password }) => {
+        console.log(`[DEBUG] Login request for: ${username}`);
         try {
+            console.log('[DEBUG] Searching for user...');
             const user = await User.findOne({ username });
+            console.log(`[DEBUG] User found: ${!!user}`);
+
             if (user && bcrypt.compareSync(password, user.password)) {
+                console.log('[DEBUG] Password correct. Logging in.');
                 socket.emit('auth_success', { username });
             } else {
+                console.log('[DEBUG] Invalid credentials.');
                 socket.emit('auth_error', 'Błędne dane');
             }
         } catch (err) {
-            console.error(err);
+            console.error('[DEBUG] Login Error:', err);
             socket.emit('auth_error', 'Błąd logowania');
         }
     });
@@ -248,6 +261,7 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
