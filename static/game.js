@@ -103,6 +103,75 @@ document.getElementById('inventory-btn').onclick = () => {
 
 document.getElementById('logout-btn').onclick = () => location.reload();
 
+// --- STATS ---
+document.getElementById('stats-btn').onclick = () => {
+    showScreen('stats-screen');
+    socket.emit('get_stats', myUsername);
+};
+
+window.switchStatsTab = (tab) => {
+    const globalTab = document.getElementById('stats-tab-global');
+    const myTab = document.getElementById('stats-tab-my');
+    const globalContent = document.getElementById('stats-content-global');
+    const myContent = document.getElementById('stats-content-my');
+
+    if (tab === 'global') {
+        globalTab.classList.add('primary');
+        myTab.classList.remove('primary');
+        globalContent.classList.remove('hidden');
+        myContent.classList.add('hidden');
+    } else {
+        globalTab.classList.remove('primary');
+        myTab.classList.add('primary');
+        globalContent.classList.add('hidden');
+        myContent.classList.remove('hidden');
+    }
+};
+
+socket.on('stats_data', (data) => {
+    // 1. Render Global
+    const globalList = document.getElementById('global-stats-list');
+    globalList.innerHTML = '';
+    data.leaderboard.forEach((u, index) => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td style="padding: 10px;">${index + 1}.</td>
+            <td>${u.username}</td>
+            <td style="color: yellow;">${u.trophies} 🏆</td>
+            <td>${u.favChar}</td>
+        `;
+        row.style.borderBottom = "1px solid rgba(255,255,255,0.1)";
+        globalList.appendChild(row);
+    });
+
+    // 2. Render My Stats
+    const mySummary = document.getElementById('my-stats-summary');
+    const myChars = document.getElementById('my-chars-stats-list');
+
+    if (data.myStats) {
+        mySummary.innerHTML = `
+            <div>Grasz jako: <strong>${data.myStats.username}</strong></div>
+            <div>Wszystkie puchary: <strong style="color:var(--accent-color)">${data.myStats.trophies} 🏆</strong></div>
+        `;
+
+        myChars.innerHTML = '';
+        if (data.myStats.characterTrophies) {
+            for (const [charName, count] of Object.entries(data.myStats.characterTrophies)) {
+                const card = document.createElement('div');
+                card.style.background = 'rgba(255,255,255,0.05)';
+                card.style.padding = '10px';
+                card.style.borderRadius = '5px';
+                card.style.textAlign = 'center';
+                card.innerHTML = `
+                    <div style="font-weight:bold; color:#fff; text-transform:capitalize;">${charName}</div>
+                    <div style="color:yellow; font-size:1.2rem;">${count} 🏆</div>
+                 `;
+                myChars.appendChild(card);
+            }
+        }
+    }
+});
+
 // --- Shop Logic ---
 socket.on('shop_items', (items) => {
     const list = document.getElementById('shop-list');
@@ -136,6 +205,8 @@ socket.on('shop_msg', msg => {
 let myInventory = [];
 let myNickColor = '#ffffff';
 let myCoins = 0;
+let myTrophies = 0;
+let myCharTrophies = {};
 
 socket.on('auth_success', (data) => {
     myUsername = data.username;
@@ -144,11 +215,38 @@ socket.on('auth_success', (data) => {
     if (data.inventory) myInventory = data.inventory;
     if (data.nickColor) myNickColor = data.nickColor;
     if (data.coins !== undefined) myCoins = data.coins;
+    myTrophies = data.trophies || 0;
+    myCharTrophies = data.characterTrophies || {};
 
     document.getElementById('current-user').innerText = myUsername;
     updateCoinDisplay();
+    updateTrophiesDisplay();
     showScreen('menu-screen');
 });
+
+socket.on('trophy_update', (data) => {
+    myTrophies = data.total;
+    if (data.character && data.charTrophies !== undefined) {
+        myCharTrophies[data.character] = data.charTrophies;
+    }
+    updateTrophiesDisplay();
+});
+
+function updateTrophiesDisplay() {
+    const totalEl = document.getElementById('menu-trophies');
+    if (totalEl) totalEl.innerText = myTrophies;
+
+    // Update each character card if element exists
+    // Fallback for 'skobi' specifically if needed, but loop is better
+    for (const [charId, amount] of Object.entries(myCharTrophies)) {
+        const charEl = document.getElementById(`trophies-${charId}`);
+        if (charEl) charEl.innerText = amount;
+    }
+
+    // Ensure 0 is shown if not in map but element exists (e.g. fresh load)
+    const skobiEl = document.getElementById('trophies-skobi');
+    if (skobiEl && (!myCharTrophies['skobi'])) skobiEl.innerText = 0;
+}
 
 socket.on('coins_update', (coins) => {
     myCoins = coins;
@@ -245,8 +343,9 @@ function renderInventory() {
 // Find where 'p.username' is drawn and update color
 
 // UI Switching Helpers updated to include new screens
+// UI Switching Helpers updated to include new screens
 function showScreen(screenId) {
-    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container', 'shop-screen', 'inventory-screen', 'characters-screen'].forEach(id => {
+    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container', 'shop-screen', 'inventory-screen', 'characters-screen', 'stats-screen'].forEach(id => {
         document.getElementById(id).classList.add('hidden');
     });
     document.getElementById(screenId).classList.remove('hidden');
@@ -395,7 +494,13 @@ const rewardMsg = document.getElementById('reward-msg');
 
 socket.on('reward_info', (data) => {
     if (rewardMsg) {
-        rewardMsg.innerText = `+${data.coins} Monet (${data.message})`;
+        let text = `+${data.coins} Monet`;
+        if (data.trophies !== undefined) {
+            const sign = data.trophies >= 0 ? '+' : '';
+            text += ` | ${sign}${data.trophies} 🏆`;
+        }
+        text += ` (${data.message})`;
+        rewardMsg.innerText = text;
     }
 });
 
@@ -581,6 +686,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
