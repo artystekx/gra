@@ -694,6 +694,19 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);
 }
 
+// --- Promo Codes ---
+window.redeemCode = () => {
+    const input = document.getElementById('promo-code-input');
+    const code = input.value.trim();
+    if (!code) {
+        alert("Wpisz kod!");
+        return;
+    }
+    socket.emit('redeem_code', { username: myUsername, code });
+    input.value = "";
+};
+
+
 
 
 
