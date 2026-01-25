@@ -510,21 +510,29 @@
                 const el = document.createElement('div');
                 el.className = 'list-item';
                 el.innerHTML = `
-                   <div style="display:flex; align-items:center; gap:10px;">
-                        <div class="status-badge ${u.online ? 'online' : 'offline'}" 
-                             style="width:8px; height:8px; padding:0; border-radius:50%;"></div>
-                        <div class="item-info">
-                            <strong>${u.username}</strong>
-                            <div class="item-meta">Highscore: ${u.highscore} | Coins: ${u.coins} | Items: ${u.inventory.length}</div>
+                   <div style="display:flex; flex-direction:column; gap:5px; width:100%;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                             <div class="status-badge ${u.online ? 'online' : 'offline'}" 
+                                  style="width:8px; height:8px; padding:0; border-radius:50%;"></div>
+                             <strong>${u.username}</strong> <span style="font-size:0.8rem; color:#aaa;">(${u._id})</span>
+                        </div>
+                        <div class="item-meta" style="margin-left:18px;">
+                             🏆 Total: <span style="color:yellow;">${u.trophies}</span> | 💰 Coins: ${u.coins} | Ekwipunek: ${u.inventory.length}
                         </div>
                    </div>
-                   <div class="btn-group">
-                        <button class="primary" style="background:#2d3748; box-shadow:none;" 
-                            onclick="manageInv('${u.username}', '${u._id}', '${encodeURIComponent(JSON.stringify(u.inventory))}')">EKW</button>
-                         <button class="primary" style="background:#2d3748; box-shadow:none;"
-                            onclick="changePass('${u._id}')">HASŁO</button>
+                   <div class="btn-group" style="margin-top:10px; justify-content:flex-end;">
+                        <button class="primary" style="font-size:0.7rem; padding:4px 8px;" 
+                            onclick="manageTrophies('${u.username}', '${u._id}', '${encodeURIComponent(JSON.stringify(u.characterTrophies))}')">PUCHARY</button>
+
+                        <button class="primary" style="font-size:0.7rem; padding:4px 8px; background:#444;" 
+                            onclick="manageInv('${u.username}', '${u._id}', '${encodeURIComponent(JSON.stringify(u.inventory))}')">EKWIPUNEK</button>
+                        
+                        <button class="danger" style="font-size:0.7rem; padding:4px 8px;"
+                            onclick="deleteUser('${u._id}', '${u.username}')">USUŃ</button>
                    </div>
                 `;
+                el.style.flexDirection = 'column';
+                el.style.alignItems = 'flex-start';
                 list.appendChild(el);
             });
         });
@@ -532,20 +540,49 @@
         // Auto-refresh hook
         socket.on('admin_refresh_users', () => socket.emit('admin_get_users'));
 
-        function changePass(uid) {
-            const pass = prompt("Podaj nowe hasło:");
-            if (pass) socket.emit('admin_change_pass', { userId: uid, newPass: pass });
+        function deleteUser(uid, name) {
+            if (confirm(`Czy na pewno usunąć gracza ${name}? To operacja nieodwracalna!`)) {
+                socket.emit('admin_delete_user', uid);
+            }
+        }
+
+        function manageTrophies(name, uid, data) {
+            const trophies = JSON.parse(decodeURIComponent(data));
+            let msg = `PUCHARY: ${name}\n\n`;
+            if (Object.keys(trophies).length === 0) msg += "(Brak danych)\n";
+            else {
+                for (let [char, count] of Object.entries(trophies)) {
+                    msg += `- ${char}: ${count}\n`;
+                }
+            }
+
+            const charName = prompt(msg + '\n\nPodaj nazwę postaci (np. skobi) aby zmienić jej puchary:');
+            if (charName) {
+                const amount = prompt(`Ile pucharów ustawić dla ${charName}?`);
+                if (amount !== null && !isNaN(parseInt(amount))) {
+                    socket.emit('admin_set_trophies', { userId: uid, character: charName, amount: parseInt(amount) });
+                }
+            }
         }
 
         function manageInv(name, uid, data) {
             const inv = JSON.parse(decodeURIComponent(data));
             let msg = `EKWIPUNEK: ${name}\n\n`;
             if (inv.length === 0) msg += "(Pusto)";
-            else msg += inv.map(i => `- ${i.name} [${i._id}]`).join('\n');
+            else msg += inv.map(i => `- ${i.name} [ID: ${i._id}]`).join('\n');
 
-            const toRemove = prompt(msg + '\n\nAby usunąć przedmiot, wklej jego ID poniżej:');
-            if (toRemove) {
-                socket.emit('admin_remove_user_item', { userId: uid, itemId: toRemove });
+            const action = prompt(msg + '\n\n[1] Usuń przedmiot (Wklej ID)\n[2] Dodaj przedmiot (Wklej ID z bazy)\nWpisz ID lub wybierz opcję:');
+
+            if (action) {
+                if (action === '2' || action.length > 10) {
+                    // Assume ID passed directly or intended add flow
+                    const itemId = (action === '2') ? prompt("Podaj ID przedmiotu do dodania:") : action;
+                    if (itemId) socket.emit('admin_add_user_item', { userId: uid, itemId });
+                } else {
+                    // Assume remove flow if ID passed or 1
+                    const itemId = (action === '1') ? prompt("Podaj ID przedmiotu do usunięcia:") : action;
+                    if (itemId) socket.emit('admin_remove_user_item', { userId: uid, itemId });
+                }
             }
         }
 
