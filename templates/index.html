@@ -108,6 +108,12 @@
             <p id="shop-msg" style="color: #00ff88; min-height: 20px;"></p>
             <div style="margin-bottom: 15px; text-align: right;">Twoje monety: <span id="shop-coins"
                     style="color: gold; font-weight: bold;">0</span> 💰</div>
+
+            <div style="display:flex; gap:10px; margin-bottom: 15px;">
+                <input type="text" id="promo-code-input" placeholder="Wpisz kod..." style="margin:0;">
+                <button class="primary" onclick="redeemCode()" style="width: auto;">ODEBIERZ</button>
+            </div>
+
             <div id="shop-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
                 <!-- Przedmioty będą tu generowane -->
             </div>
