@@ -64,6 +64,12 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// --- ASSETS ---
+const assets = {
+    skobi: new Image()
+};
+assets.skobi.src = '/skobi.png';
+
 // --- UI Switching Helpers ---
 // --- Menu Buttons ---
 document.getElementById('play-btn').onclick = () => {
@@ -84,6 +90,10 @@ socket.on('queue_left', () => {
 document.getElementById('shop-btn').onclick = () => {
     showScreen('shop-screen');
     socket.emit('get_shop_items');
+};
+
+document.getElementById('character-btn').onclick = () => {
+    showScreen('characters-screen');
 };
 
 document.getElementById('inventory-btn').onclick = () => {
@@ -160,11 +170,30 @@ socket.on('inventory_update', (inv) => {
 socket.on('user_update', (data) => {
     if (data.nickColor) {
         myNickColor = data.nickColor;
-        renderInventory(); // Refresh the buttons
-        // Alert is annoying if we just click a button, maybe remove or keep valid
-        // alert('Kolor zmieniony!'); 
+        renderInventory();
+    }
+    if (data.character) {
+        alert("Postać zmieniona!");
+        showScreen('menu-screen');
     }
 });
+
+// --- Character Selection ---
+let selectedCharId = null;
+
+window.selectChar = (id) => {
+    selectedCharId = id;
+    document.querySelectorAll('.char-card').forEach(c => c.style.borderColor = 'transparent');
+    const card = document.getElementById(`card-${id}`);
+    if (card) card.style.borderColor = '#00f2ff';
+    document.getElementById('confirm-char-btn').disabled = false;
+};
+
+window.confirmCharacter = () => {
+    if (selectedCharId) {
+        socket.emit('change_character', { username: myUsername, charId: selectedCharId });
+    }
+};
 
 function renderInventory() {
     const list = document.getElementById('inventory-list');
@@ -217,7 +246,7 @@ function renderInventory() {
 
 // UI Switching Helpers updated to include new screens
 function showScreen(screenId) {
-    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container', 'shop-screen', 'inventory-screen'].forEach(id => {
+    ['auth-screen', 'menu-screen', 'loading-screen', 'game-over-screen', 'game-container', 'shop-screen', 'inventory-screen', 'characters-screen'].forEach(id => {
         document.getElementById(id).classList.add('hidden');
     });
     document.getElementById(screenId).classList.remove('hidden');
@@ -495,21 +524,30 @@ function draw() {
     Object.values(players).forEach(p => {
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.fillStyle = p.color;
-        ctx.shadowBlur = 20; ctx.shadowColor = p.color;
 
-        // Ciało
-        ctx.beginPath();
-        ctx.arc(0, 0, 20, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+        // Character Sprite or Fallback
+        if (p.character && assets[p.character]) {
+            // Draw sprite (centered)
+            const size = 64;
+            // ctx.drawImage(img, dx, dy, dWidth, dHeight)
+            // Sprite is 64x64, let's draw it centered so -32, -32
+            ctx.drawImage(assets[p.character], -32, -32, size, size);
+        } else {
+            // Fallback shape
+            ctx.fillStyle = p.color;
+            ctx.shadowBlur = 20; ctx.shadowColor = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+        }
 
         // Nazwa
         ctx.shadowBlur = 0;
         ctx.fillStyle = p.nickColor ? p.nickColor : '#fff';
         ctx.font = 'bold 14px Outfit';
         ctx.textAlign = 'center';
-        ctx.fillText(p.username, 0, -35);
+        ctx.fillText(p.username, 0, -40); // Lifted up slightly
 
         // HP BAR
         const hp = p.hp !== undefined ? p.hp : 50;
@@ -541,6 +579,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
