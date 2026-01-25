@@ -604,3 +604,19 @@
         // --- TOASTS ---
         socket.on('admin_msg', msg => showToast(msg));
 
+        function showToast(msg, type = 'info') {
+            const area = document.getElementById('notification-area');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            if (type === 'danger') toast.style.borderLeftColor = 'var(--danger)';
+            if (type === 'success') toast.style.borderLeftColor = 'var(--success)';
+            toast.innerText = msg;
+            area.appendChild(toast);
+            setTimeout(() => toast.remove(), 4000);
+        }
+
+    </script>
+</body>
+
+</html>
+
