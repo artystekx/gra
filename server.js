@@ -24,7 +24,9 @@ const UserSchema = new mongoose.Schema({
     coins: { type: Number, default: 0 },
     inventory: [{ type: mongoose.Schema.Types.ObjectId, ref: 'ShopItem' }],
     nickColor: { type: String, default: '#ffffff' },
-    character: { type: String, default: 'skobi' }
+    character: { type: String, default: 'skobi' },
+    trophies: { type: Number, default: 0 },
+    characterTrophies: { type: Map, of: Number, default: {} }
 });
 const User = mongoose.model('User', UserSchema);
 
@@ -98,7 +100,12 @@ io.on('connection', (socket) => {
                     inventory: user.inventory,
                     nickColor: user.nickColor,
                     coins: user.coins,
-                    character: user.character || 'skobi'
+                    inventory: user.inventory,
+                    nickColor: user.nickColor,
+                    coins: user.coins,
+                    character: user.character || 'skobi',
+                    trophies: user.trophies || 0,
+                    characterTrophies: user.characterTrophies || {}
                 });
             } else {
                 console.log('[DEBUG] Invalid credentials.');
@@ -375,7 +382,7 @@ io.on('connection', (socket) => {
                 winnerId: shooter.id,
                 loserId: target.id
             });
-            handleGameEnd(shooter.id, target.id);
+            handleGameEnd(shooter.id, target.id, shooter.character, target.character);
         } else {
             // Nie zmieniamy pozycji (brak respawnu w losowym miejscu)
             io.to(room.id).emit('player_hit', {
@@ -477,50 +484,102 @@ function startBotAI(roomId) {
     }, 50);
 }
 
-async function handleGameEnd(winnerId, loserId) {
-    if (winnerId === BOT_ID) return; // Bot wins, nothing happens for now logic-wise except game over
+async function handleGameEnd(winnerId, loserId, winnerChar, loserChar) {
+    if (winnerId === BOT_ID) return;
 
-    // Winner Reward: 5-10
+    // Rewards
     const winnerCoins = Math.floor(Math.random() * (10 - 5 + 1)) + 5;
 
-    // Loser Reward
     let loserCoins = 0;
     const r = Math.random() * 100;
-    // 0 coins (50%), 1 (30%), 2 (15%), 3 (5%)
     if (r < 50) loserCoins = 0;
     else if (r < 80) loserCoins = 1;
     else if (r < 95) loserCoins = 2;
     else loserCoins = 3;
 
     try {
-        // Update Winner
+        // --- WINNER ---
         if (winnerId !== BOT_ID) {
-            const winnerName = Object.keys(socketUserMap).find(key => key === winnerId) ? socketUserMap[winnerId] : null;
-            // socketUserMap stores socketid -> username. Wait, socket.id is winnerId. 
-            // Check socketUserMap[winnerId]
             const wName = socketUserMap[winnerId];
             if (wName) {
                 const user = await User.findOne({ username: wName });
                 if (user) {
                     user.coins += winnerCoins;
-                    user.highscore += 1; // Existing logic implied or simple addition
+                    user.highscore += 1;
+
+                    if (!user.characterTrophies) user.characterTrophies = new Map();
+                    const current = user.characterTrophies.get(winnerChar || 'skobi') || 0;
+
+                    let gain = 0;
+                    if (current < 100) gain = 10;
+                    else if (current <= 500) gain = 9;
+                    else gain = 8;
+
+                    const newVal = current + gain;
+                    user.characterTrophies.set(winnerChar || 'skobi', newVal);
+
+                    // Recalculate total
+                    let total = 0;
+                    for (let t of user.characterTrophies.values()) total += t;
+                    user.trophies = total;
+
                     await user.save();
+
                     io.to(winnerId).emit('coins_update', user.coins);
-                    io.to(winnerId).emit('reward_info', { coins: winnerCoins, message: "Wygrana!" });
+                    io.to(winnerId).emit('trophy_update', {
+                        total: user.trophies,
+                        character: winnerChar || 'skobi',
+                        charTrophies: newVal
+                    });
+                    io.to(winnerId).emit('reward_info', {
+                        coins: winnerCoins,
+                        trophies: gain,
+                        message: "Wygrana!"
+                    });
                 }
             }
         }
 
-        // Update Loser
+        // --- LOSER ---
         if (loserId !== BOT_ID) {
             const lName = socketUserMap[loserId];
             if (lName) {
                 const user = await User.findOne({ username: lName });
                 if (user) {
                     user.coins += loserCoins;
+
+                    if (!user.characterTrophies) user.characterTrophies = new Map();
+                    const current = user.characterTrophies.get(loserChar || 'skobi') || 0;
+
+                    // LOSS LOGIC
+                    let loss = 0;
+                    if (current < 50) loss = 0;
+                    else if (current < 100) loss = 1;      // 50-100: -1
+                    else if (current < 300) loss = 2;      // 100-200: -2 AND 200-300: -2 (Gap fill)
+                    else if (current < 400) loss = 3;      // 300-400: -3
+                    else if (current < 500) loss = 4;      // 400-500: -4
+                    else loss = 5;                         // 500+: -5
+
+                    const newVal = Math.max(0, current - loss);
+                    user.characterTrophies.set(loserChar || 'skobi', newVal);
+
+                    let total = 0;
+                    for (let t of user.characterTrophies.values()) total += t;
+                    user.trophies = total;
+
                     await user.save();
+
                     io.to(loserId).emit('coins_update', user.coins);
-                    io.to(loserId).emit('reward_info', { coins: loserCoins, message: "Przegrana." });
+                    io.to(loserId).emit('trophy_update', {
+                        total: user.trophies,
+                        character: loserChar || 'skobi',
+                        charTrophies: newVal
+                    });
+                    io.to(loserId).emit('reward_info', {
+                        coins: loserCoins,
+                        trophies: -loss,
+                        message: "Przegrana."
+                    });
                 }
             }
         }
@@ -530,8 +589,53 @@ async function handleGameEnd(winnerId, loserId) {
     }
 }
 
+// --- STATS ---
+socket.on('get_stats', async (username) => {
+    try {
+        // Global Top 10
+        const topUsers = await User.find({}, 'username trophies characterTrophies').sort({ trophies: -1 }).limit(10);
+
+        // My Stats
+        let myStats = null;
+        if (username) {
+            const user = await User.findOne({ username });
+            if (user) {
+                myStats = {
+                    username: user.username,
+                    trophies: user.trophies,
+                    characterTrophies: user.characterTrophies,
+                };
+            }
+        }
+
+        const leaderboard = topUsers.map(u => ({
+            username: u.username,
+            trophies: u.trophies || 0,
+            favChar: getFavChar(u.characterTrophies)
+        }));
+
+        socket.emit('stats_data', { leaderboard, myStats });
+    } catch (e) {
+        console.error(e);
+    }
+});
+
+function getFavChar(charMap) {
+    if (!charMap || charMap.size === 0) return '-';
+    let max = -1;
+    let fav = '-';
+    for (let [char, count] of charMap.entries()) {
+        if (count > max) {
+            max = count;
+            fav = char;
+        }
+    }
+    return fav;
+}
+
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
