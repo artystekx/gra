@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard | AwerGame</title>
+    <title>Panel Admina | AwerGame</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
     <script src="/socket.io/socket.io.js"></script>
     <style>
@@ -337,7 +337,7 @@
     <!-- LOGIN -->
     <div id="login-overlay">
         <div class="login-box">
-            <h2>ADMIN ACCESS</h2>
+            <h2>Dostęp ograniczony</h2>
             <input type="text" id="admin-login" placeholder="Identyfikator" autocomplete="off">
             <input type="password" id="admin-pass" placeholder="Klucz dostępu">
             <button class="primary" style="width:100%; margin-top:1rem;" onclick="login()">Zaloguj</button>
@@ -348,10 +348,10 @@
     <!-- DASHBOARD -->
     <div id="admin-panel" class="dashboard">
         <header>
-            <h1>Server Control <span>Panel</span></h1>
+            <h1>Kontrola gry <span>Panel</span></h1>
             <div style="display:flex; align-items:center; gap:15px; color:var(--text-muted);">
                 <div id="conn-status" style="display:flex; align-items:center; gap:5px;">
-                    <div style="width:8px; height:8px; background:var(--success); border-radius:50%;"></div> Connected
+                    <div style="width:8px; height:8px; background:var(--success); border-radius:50%;"></div> Połączono
                 </div>
             </div>
         </header>
@@ -522,6 +522,9 @@
                    </div>
                    <div class="btn-group" style="margin-top:10px; justify-content:flex-end;">
                         <button class="primary" style="font-size:0.7rem; padding:4px 8px;" 
+                            onclick="manageCoins('${u.username}', '${u._id}', ${u.coins})">MONETY</button>
+
+                        <button class="primary" style="font-size:0.7rem; padding:4px 8px;" 
                             onclick="manageTrophies('${u.username}', '${u._id}', '${encodeURIComponent(JSON.stringify(u.characterTrophies))}')">PUCHARY</button>
 
                         <button class="primary" style="font-size:0.7rem; padding:4px 8px; background:#444;" 
@@ -543,6 +546,18 @@
         function deleteUser(uid, name) {
             if (confirm(`Czy na pewno usunąć gracza ${name}? To operacja nieodwracalna!`)) {
                 socket.emit('admin_delete_user', uid);
+            }
+        }
+
+        function manageCoins(name, uid, current) {
+            const amount = prompt(`Zmień liczbę monet dla ${name} (Obecnie: ${current}):`, current);
+            if (amount !== null) {
+                const val = parseInt(amount);
+                if (!isNaN(val) && val >= 0) {
+                    socket.emit('admin_set_coins', { userId: uid, amount: val });
+                } else {
+                    showToast("Podaj poprawną liczbę!", "danger");
+                }
             }
         }
 
@@ -589,18 +604,3 @@
         // --- TOASTS ---
         socket.on('admin_msg', msg => showToast(msg));
 
-        function showToast(msg, type = 'info') {
-            const area = document.getElementById('notification-area');
-            const toast = document.createElement('div');
-            toast.className = 'toast';
-            if (type === 'danger') toast.style.borderLeftColor = 'var(--danger)';
-            if (type === 'success') toast.style.borderLeftColor = 'var(--success)';
-            toast.innerText = msg;
-            area.appendChild(toast);
-            setTimeout(() => toast.remove(), 4000);
-        }
-
-    </script>
-</body>
-
-</html>
