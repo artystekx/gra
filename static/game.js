@@ -115,6 +115,7 @@ socket.on('shop_msg', msg => {
 // --- Inventory Logic ---
 let myInventory = [];
 let myNickColor = '#ffffff';
+let myCoins = 0;
 
 socket.on('auth_success', (data) => {
     myUsername = data.username;
@@ -122,10 +123,24 @@ socket.on('auth_success', (data) => {
     // Zapisz dane z serwera
     if (data.inventory) myInventory = data.inventory;
     if (data.nickColor) myNickColor = data.nickColor;
+    if (data.coins !== undefined) myCoins = data.coins;
 
     document.getElementById('current-user').innerText = myUsername;
+    updateCoinDisplay();
     showScreen('menu-screen');
 });
+
+socket.on('coins_update', (coins) => {
+    myCoins = coins;
+    updateCoinDisplay();
+});
+
+function updateCoinDisplay() {
+    const menuEl = document.getElementById('menu-coins');
+    const shopEl = document.getElementById('shop-coins');
+    if (menuEl) menuEl.innerText = myCoins;
+    if (shopEl) shopEl.innerText = myCoins;
+}
 
 socket.on('inventory_update', (inv) => {
     myInventory = inv;
@@ -279,10 +294,20 @@ socket.on('player_hit', data => {
 const gameOverScreen = document.getElementById('game-over-screen');
 const resultTitle = document.getElementById('game-result-title');
 const resultMsg = document.getElementById('game-result-msg');
+const rewardMsg = document.getElementById('reward-msg');
+
+socket.on('reward_info', (data) => {
+    if (rewardMsg) {
+        rewardMsg.innerText = `+${data.coins} Monet (${data.message})`;
+    }
+});
 
 socket.on('game_over', data => {
     isGameStarted = false;
     showScreen('game-over-screen');
+
+    // Clear previous reward msg
+    if (rewardMsg) rewardMsg.innerText = "";
 
     if (data.winnerId === myId) {
         resultTitle.innerText = "WYGRAŁEŚ!";
@@ -448,6 +473,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
