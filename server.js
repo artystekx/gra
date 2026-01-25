@@ -21,6 +21,7 @@ const UserSchema = new mongoose.Schema({
     username: { type: String, unique: true, required: true },
     password: { type: String, required: true },
     highscore: { type: Number, default: 0 },
+    coins: { type: Number, default: 0 },
     inventory: [{ type: mongoose.Schema.Types.ObjectId, ref: 'ShopItem' }],
     nickColor: { type: String, default: '#ffffff' }
 });
@@ -94,7 +95,8 @@ io.on('connection', (socket) => {
                 socket.emit('auth_success', {
                     username,
                     inventory: user.inventory,
-                    nickColor: user.nickColor
+                    nickColor: user.nickColor,
+                    coins: user.coins
                 });
             } else {
                 console.log('[DEBUG] Invalid credentials.');
@@ -154,11 +156,23 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('admin_update_price', async ({ id, newPrice }) => {
+        try {
+            await ShopItem.findByIdAndUpdate(id, { price: newPrice });
+            io.emit('shop_update');
+            sendAdminItems(socket);
+            socket.emit('admin_msg', 'Cena zaktualizowana');
+        } catch (e) {
+            console.error(e);
+            socket.emit('admin_msg', 'Błąd aktualizacji ceny');
+        }
+    });
+
     socket.on('admin_get_items', () => sendAdminItems(socket));
 
     // Zarządzanie Graczami
     socket.on('admin_get_users', async () => {
-        const users = await User.find({}, 'username highscore inventory nickColor').populate('inventory');
+        const users = await User.find({}, 'username highscore inventory nickColor coins').populate('inventory');
         const onlineUsers = Object.values(socketUserMap);
 
         const userList = users.map(u => ({
@@ -167,7 +181,8 @@ io.on('connection', (socket) => {
             online: onlineUsers.includes(u.username),
             inventory: u.inventory,
             highscore: u.highscore,
-            nickColor: u.nickColor
+            nickColor: u.nickColor,
+            coins: u.coins
         }));
         socket.emit('admin_user_list', userList);
     });
@@ -217,18 +232,21 @@ io.on('connection', (socket) => {
             const item = await ShopItem.findById(itemId);
 
             if (user && item && item.inShop) {
-                // Sprawdź czy już ma
                 if (user.inventory.includes(itemId)) {
                     return socket.emit('shop_msg', 'Już masz ten przedmiot!');
                 }
 
-                // Tutaj można dodać logikę waluty, na razie za darmo
+                if (user.coins < item.price) {
+                    return socket.emit('shop_msg', 'Za mało monet!');
+                }
+
+                user.coins -= item.price;
                 user.inventory.push(itemId);
                 await user.save();
 
-                // Pobierz zaktualizowane inventory
                 const populatedUser = await User.findOne({ username }).populate('inventory');
                 socket.emit('inventory_update', populatedUser.inventory);
+                socket.emit('coins_update', user.coins);
                 socket.emit('shop_msg', 'Kupiono przedmiot!');
             }
         } catch (e) {
@@ -330,6 +348,7 @@ io.on('connection', (socket) => {
                 winnerId: shooter.id,
                 loserId: target.id
             });
+            handleGameEnd(shooter.id, target.id);
         } else {
             // Nie zmieniamy pozycji (brak respawnu w losowym miejscu)
             io.to(room.id).emit('player_hit', {
@@ -428,6 +447,59 @@ function startBotAI(roomId) {
             }
         }
     }, 50);
+}
+
+async function handleGameEnd(winnerId, loserId) {
+    if (winnerId === BOT_ID) return; // Bot wins, nothing happens for now logic-wise except game over
+
+    // Winner Reward: 5-10
+    const winnerCoins = Math.floor(Math.random() * (10 - 5 + 1)) + 5;
+
+    // Loser Reward
+    let loserCoins = 0;
+    const r = Math.random() * 100;
+    // 0 coins (50%), 1 (30%), 2 (15%), 3 (5%)
+    if (r < 50) loserCoins = 0;
+    else if (r < 80) loserCoins = 1;
+    else if (r < 95) loserCoins = 2;
+    else loserCoins = 3;
+
+    try {
+        // Update Winner
+        if (winnerId !== BOT_ID) {
+            const winnerName = Object.keys(socketUserMap).find(key => key === winnerId) ? socketUserMap[winnerId] : null;
+            // socketUserMap stores socketid -> username. Wait, socket.id is winnerId. 
+            // Check socketUserMap[winnerId]
+            const wName = socketUserMap[winnerId];
+            if (wName) {
+                const user = await User.findOne({ username: wName });
+                if (user) {
+                    user.coins += winnerCoins;
+                    user.highscore += 1; // Existing logic implied or simple addition
+                    await user.save();
+                    io.to(winnerId).emit('coins_update', user.coins);
+                    io.to(winnerId).emit('reward_info', { coins: winnerCoins, message: "Wygrana!" });
+                }
+            }
+        }
+
+        // Update Loser
+        if (loserId !== BOT_ID) {
+            const lName = socketUserMap[loserId];
+            if (lName) {
+                const user = await User.findOne({ username: lName });
+                if (user) {
+                    user.coins += loserCoins;
+                    await user.save();
+                    io.to(loserId).emit('coins_update', user.coins);
+                    io.to(loserId).emit('reward_info', { coins: loserCoins, message: "Przegrana." });
+                }
+            }
+        }
+
+    } catch (e) {
+        console.error("Error giving rewards:", e);
+    }
 }
 
 const PORT = 3000;
