@@ -150,7 +150,9 @@ socket.on('inventory_update', (inv) => {
 socket.on('user_update', (data) => {
     if (data.nickColor) {
         myNickColor = data.nickColor;
-        alert('Kolor zmieniony!');
+        renderInventory(); // Refresh the buttons
+        // Alert is annoying if we just click a button, maybe remove or keep valid
+        // alert('Kolor zmieniony!'); 
     }
 });
 
@@ -165,12 +167,37 @@ function renderInventory() {
 
     myInventory.forEach(item => {
         if (item.type === 'color') {
+            const isEquipped = (myNickColor === item.value);
+            const card = document.createElement('div');
+            card.style.background = 'rgba(255, 255, 255, 0.05)';
+            card.style.border = isEquipped ? '1px solid white' : '1px solid #444';
+            card.style.padding = '15px';
+            card.style.borderRadius = '10px';
+            card.style.textAlign = 'center';
+
+            const title = document.createElement('strong');
+            title.innerText = item.name;
+            title.style.color = item.value;
+            title.style.display = 'block';
+            title.style.marginBottom = '10px';
+            card.appendChild(title);
+
             const btn = document.createElement('button');
-            btn.style.background = item.value;
-            btn.style.color = '#000';
-            btn.innerText = item.name;
-            btn.onclick = () => socket.emit('equip_color', { username: myUsername, color: item.value });
-            list.appendChild(btn);
+            if (isEquipped) {
+                btn.innerText = "ZDEJMIJ";
+                btn.className = "danger";
+                btn.onclick = () => socket.emit('equip_color', { username: myUsername, color: '#ffffff' });
+            } else {
+                btn.innerText = "UBIERZ";
+                btn.className = "primary";
+                btn.onclick = () => socket.emit('equip_color', { username: myUsername, color: item.value });
+            }
+            btn.style.width = '100%';
+            btn.style.padding = '8px';
+            btn.style.fontSize = '0.75rem';
+
+            card.appendChild(btn);
+            list.appendChild(card);
         }
     });
 }
@@ -473,6 +500,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
