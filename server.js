@@ -26,7 +26,9 @@ const UserSchema = new mongoose.Schema({
     nickColor: { type: String, default: '#ffffff' },
     character: { type: String, default: 'skobi' },
     trophies: { type: Number, default: 0 },
-    characterTrophies: { type: Map, of: Number, default: {} }
+    characterTrophies: { type: Map, of: Number, default: {} },
+    claimedOneTimeItems: [{ type: String }], // IDs of one-time shop items claimed
+    redeemedCodes: [{ type: String }] // Codes already redeemed
 });
 const User = mongoose.model('User', UserSchema);
 
@@ -35,9 +37,21 @@ const ShopItemSchema = new mongoose.Schema({
     type: String, // np. 'color'
     value: String, // np. '#00ff00'
     price: Number,
-    inShop: { type: Boolean, default: false } // Czy przedmiot jest widoczny w sklepie
+    inShop: { type: Boolean, default: false },
+    coinAmount: { type: Number, default: 0 }, // If > 0, it's a coin pack
+    oneTime: { type: Boolean, default: false } // If true, can only be bought once
 });
 const ShopItem = mongoose.model('ShopItem', ShopItemSchema);
+
+const PromoCodeSchema = new mongoose.Schema({
+    code: { type: String, unique: true },
+    rewardType: { type: String, enum: ['coins', 'item'] },
+    rewardValue: String, // Coin amount or Item ID
+    maxUses: { type: Number, default: -1 }, // -1 = infinite
+    uses: { type: Number, default: 0 },
+    usedBy: [{ type: String }] // User IDs
+});
+const PromoCode = mongoose.model('PromoCode', PromoCodeSchema);
 
 app.use(express.static('static'));
 app.use(express.json());
@@ -105,7 +119,8 @@ io.on('connection', (socket) => {
                     coins: user.coins,
                     character: user.character || 'skobi',
                     trophies: user.trophies || 0,
-                    characterTrophies: user.characterTrophies || {}
+                    characterTrophies: user.characterTrophies || {},
+                    claimedOneTimeItems: user.claimedOneTimeItems || []
                 });
             } else {
                 console.log('[DEBUG] Invalid credentials.');
@@ -311,11 +326,41 @@ io.on('connection', (socket) => {
             }
             socket.emit('admin_msg', `Ustawiono ${amount} monet dla gracza ${user.username}`);
             socket.emit('admin_refresh_users');
+            socket.emit('admin_msg', `Ustawiono ${amount} monet dla gracza ${user.username}`);
+            socket.emit('admin_refresh_users');
         } catch (e) {
             console.error(e);
             socket.emit('admin_msg', 'Błąd ustawiania monet');
         }
     });
+
+    // --- CODES ADMIN ---
+    socket.on('admin_create_code', async (data) => {
+        try {
+            await PromoCode.create(data);
+            sendAdminCodes(socket);
+            socket.emit('admin_msg', 'Kod utworzony');
+        } catch (e) {
+            socket.emit('admin_msg', 'Błąd tworzenia kodu (może duplikat?)');
+        }
+    });
+
+    socket.on('admin_delete_code', async (id) => {
+        try {
+            await PromoCode.findByIdAndDelete(id);
+            sendAdminCodes(socket);
+            socket.emit('admin_msg', 'Kod usunięty');
+        } catch (e) {
+            console.error(e);
+        }
+    });
+
+    socket.on('admin_get_codes', () => sendAdminCodes(socket));
+
+    async function sendAdminCodes(socket) {
+        const codes = await PromoCode.find({});
+        socket.emit('admin_code_list', codes);
+    }
 
     async function sendAdminItems(socket) {
         const items = await ShopItem.find({});
@@ -335,7 +380,12 @@ io.on('connection', (socket) => {
             const item = await ShopItem.findById(itemId);
 
             if (user && item && item.inShop) {
-                if (user.inventory.includes(itemId)) {
+                // Check One Time
+                if (item.oneTime && user.claimedOneTimeItems && user.claimedOneTimeItems.includes(itemId)) {
+                    return socket.emit('shop_msg', 'Już odebrano ten przedmiot (jednorazowy)!');
+                }
+
+                if (user.inventory.includes(itemId) && item.type !== 'coins' && item.coinAmount <= 0) {
                     return socket.emit('shop_msg', 'Już masz ten przedmiot!');
                 }
 
@@ -344,13 +394,25 @@ io.on('connection', (socket) => {
                 }
 
                 user.coins -= item.price;
-                user.inventory.push(itemId);
+
+                if (item.coinAmount > 0) {
+                    // It's a coin pack
+                    user.coins += item.coinAmount;
+                    if (item.oneTime) {
+                        user.claimedOneTimeItems.push(itemId);
+                    }
+                } else {
+                    // Normal item
+                    user.inventory.push(itemId);
+                }
+
                 await user.save();
 
                 const populatedUser = await User.findOne({ username }).populate('inventory');
                 socket.emit('inventory_update', populatedUser.inventory);
-                socket.emit('coins_update', user.coins);
-                socket.emit('shop_msg', 'Kupiono przedmiot!');
+                socket.emit('coins_update', user.coins); // Update coins (could be more or less)
+                if (item.oneTime) socket.emit('claimed_item_update', itemId);
+                socket.emit('shop_msg', 'Sukces!');
             }
         } catch (e) {
             console.error(e);
