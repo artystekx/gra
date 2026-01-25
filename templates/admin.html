@@ -460,6 +460,7 @@
                 el.innerHTML = `
                     <div class="item-info">
                         <strong style="color:${item.value}">${item.name}</strong>
+                        <div style="font-size:0.75rem; color:#777; font-family:monospace; margin:2px 0;">ID: ${item._id}</div>
                         <div class="item-meta">
                              Cena: ${item.price} | 
                              <span class="status-badge ${item.inShop ? 'instore' : 'hidden'}">
