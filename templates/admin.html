@@ -4,171 +4,414 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel Admina - AwerGame</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <title>Admin Dashboard | AwerGame</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
     <script src="/socket.io/socket.io.js"></script>
     <style>
+        :root {
+            --bg-color: #0a0a0f;
+            --panel-bg: #14141c;
+            --accent: #33bbff;
+            --accent-glow: rgba(51, 187, 255, 0.4);
+            --text-main: #e0e6ed;
+            --text-muted: #94a3b8;
+            --success: #00e676;
+            --warning: #ffb74d;
+            --danger: #f44336;
+            --border: #2a2a35;
+        }
+
         body {
-            background: #111;
-            color: #eee;
+            background-color: var(--bg-color);
+            color: var(--text-main);
             font-family: 'Outfit', sans-serif;
             margin: 0;
-            padding: 20px;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- LOGIN OVERLAY --- */
+        #login-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(10px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .login-box {
+            background: var(--panel-bg);
+            padding: 3rem;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            width: 100%;
+            max-width: 350px;
+        }
+
+        .login-box h2 {
+            margin-bottom: 2rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: var(--accent);
+        }
+
+        /* --- DASHBOARD --- */
+        .dashboard {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+            width: 100%;
             box-sizing: border-box;
+            display: none;
+            /* Domyślnie ukryte */
+        }
+
+        .dashboard.active {
             display: block;
-            /* Explicitly set to block to override any browser default or user agent stylesheet */
         }
 
         header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 20px;
+            margin-bottom: 3rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 1.5rem;
         }
 
-        .box {
-            background: rgba(255, 255, 255, 0.05);
-            padding: 20px;
-            border-radius: 12px;
-            border: 1px solid #333;
-            margin-bottom: 20px;
+        header h1 {
+            font-size: 1.8rem;
+            margin: 0;
+            color: var(--text-main);
         }
 
-        input,
-        select {
-            padding: 8px;
-            background: #222;
-            border: 1px solid #444;
-            color: #fff;
-            border-radius: 4px;
+        header span {
+            color: var(--accent);
+            font-weight: 700;
         }
 
-        button {
-            padding: 8px 15px;
-            border: none;
-            font-weight: bold;
-            cursor: pointer;
-            border-radius: 4px;
-        }
-
-        .primary {
-            background: #00ff88;
-            color: #000;
-        }
-
-        .danger {
-            background: #ff4444;
-            color: #fff;
-        }
-
-        .warning {
-            background: #ffbb33;
-            color: #000;
-        }
-
-        .info {
-            background: #33bbff;
-            color: #000;
-        }
-
-        .grid-2 {
+        /* --- GRID & CARDS --- */
+        .grid-container {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 20px;
+            gap: 2rem;
         }
 
-        .item-row,
-        .user-row {
+        @media(max-width: 900px) {
+            .grid-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--panel-bg);
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+            border-color: var(--accent);
+        }
+
+        .card h3 {
+            margin-top: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.2rem;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        /* --- FORMS & INPUTS --- */
+        input,
+        select {
+            width: 100%;
+            padding: 12px 16px;
+            background: #0a0a0f;
+            border: 1px solid var(--border);
+            color: #fff;
+            border-radius: 8px;
+            font-family: inherit;
+            margin-bottom: 1rem;
+            box-sizing: border-box;
+            transition: all 0.3s ease;
+        }
+
+        input:focus,
+        select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .form-row input,
+        .form-row select {
+            margin-bottom: 0;
+        }
+
+        /* --- BUTTONS --- */
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 0.85rem;
+        }
+
+        button.primary {
+            background: linear-gradient(135deg, var(--accent) 0%, #0077e6 100%);
+            color: #fff;
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        button.primary:hover {
+            filter: brightness(1.2);
+            transform: translateY(-1px);
+        }
+
+        button.danger {
+            background: rgba(244, 67, 54, 0.1);
+            color: var(--danger);
+            border: 1px solid var(--danger);
+        }
+
+        button.danger:hover {
+            background: var(--danger);
+            color: #fff;
+        }
+
+        button.warning {
+            background: rgba(255, 183, 77, 0.1);
+            color: var(--warning);
+            border: 1px solid var(--warning);
+        }
+
+        button.warning:hover {
+            background: var(--warning);
+            color: #000;
+        }
+
+        /* --- LISTS --- */
+        .list-container {
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+
+        .list-container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .list-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .list-container::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 3px;
+        }
+
+        .list-item {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: #000;
-            padding: 10px;
-            margin-bottom: 5px;
+            background: #0f0f15;
+            padding: 12px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            transition: border-color 0.2s;
+        }
+
+        .list-item:hover {
+            border-color: var(--border);
+        }
+
+        .item-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .item-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* --- UTILS --- */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .status-badge.online {
+            background: rgba(0, 230, 118, 0.15);
+            color: var(--success);
+        }
+
+        .status-badge.offline {
+            background: #2a2a35;
+            color: var(--text-muted);
+        }
+
+        .status-badge.instore {
+            background: rgba(51, 187, 255, 0.15);
+            color: var(--accent);
+        }
+
+        .status-badge.hidden {
+            background: #2a2a35;
+            color: #666;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        #notification-area {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 2000;
+        }
+
+        .toast {
+            background: var(--panel-bg);
+            border-left: 4px solid var(--accent);
+            padding: 15px 25px;
             border-radius: 4px;
+            margin-top: 10px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.5);
+            color: #fff;
+            animation: slideIn 0.3s ease-out;
         }
 
-        .hidden {
-            display: none;
-        }
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
 
-        .status-dot {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            margin-right: 5px;
-        }
-
-        .online {
-            background: #00ff00;
-            box-shadow: 0 0 5px #00ff00;
-        }
-
-        .offline {
-            background: #555;
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
         }
     </style>
 </head>
 
 <body>
 
-    <div id="login-overlay"
-        style="position:fixed; top:0; left:0; width:100%; height:100%; background:#000; display:flex; justify-content:center; align-items:center; z-index:999;">
-        <div class="box" style="width: 300px; text-align:center;">
-            <h2>Zaloguj Admina</h2>
-            <input type="text" id="admin-login" placeholder="Login" style="width:100%; margin-bottom:10px;">
-            <input type="password" id="admin-pass" placeholder="Hasło" style="width:100%; margin-bottom:10px;">
-            <button class="primary" onclick="login()" style="width:100%;">Zaloguj</button>
-            <p id="msg" style="color:red; margin-top:10px"></p>
+    <!-- LOGIN -->
+    <div id="login-overlay">
+        <div class="login-box">
+            <h2>ADMIN ACCESS</h2>
+            <input type="text" id="admin-login" placeholder="Identyfikator" autocomplete="off">
+            <input type="password" id="admin-pass" placeholder="Klucz dostępu">
+            <button class="primary" style="width:100%; margin-top:1rem;" onclick="login()">Zaloguj</button>
+            <p id="auth-error" style="color:var(--danger); margin-top:1rem; font-size:0.9rem;"></p>
         </div>
     </div>
 
-    <div id="admin-panel" class="hidden">
+    <!-- DASHBOARD -->
+    <div id="admin-panel" class="dashboard">
         <header>
-            <h1>Panel Administratora</h1>
-            <p id="admin-status" style="color: #00ff88;"></p>
+            <h1>Server Control <span>Panel</span></h1>
+            <div style="display:flex; align-items:center; gap:15px; color:var(--text-muted);">
+                <div id="conn-status" style="display:flex; align-items:center; gap:5px;">
+                    <div style="width:8px; height:8px; background:var(--success); border-radius:50%;"></div> Connected
+                </div>
+            </div>
         </header>
 
-        <div class="grid-2">
-            <!-- SEKCJA 1: PRZEDMIOTY -->
-            <div>
-                <div class="box">
-                    <h3>➕ Dodaj Nowy Przedmiot</h3>
-                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                        <input type="text" id="item-name" placeholder="Nazwa">
-                        <select id="item-type">
-                            <option value="color">Kolor Nicku</option>
+        <div class="grid-container">
+
+            <!-- ZARZĄDZANIE PRZEDMIOTAMI -->
+            <div class="card">
+                <h3>📦 Generator Przedmiotów</h3>
+
+                <div class="form-group">
+                    <label style="font-size:0.85rem; color:var(--text-muted); margin-bottom:5px; display:block;">Nowy
+                        Przedmiot</label>
+                    <input type="text" id="item-name" placeholder="Nazwa wyświetlana (np. Cyber Blue)">
+
+                    <div class="form-row">
+                        <select id="item-type" style="flex:1">
+                            <option value="color">Typ: Kolor Nicku</option>
                         </select>
-                        <input type="text" id="item-value" placeholder="Wartość (#hex)">
-                        <input type="number" id="item-price" placeholder="Cena" style="width:60px;">
-                        <button class="primary" onclick="addItem()">Stwórz</button>
+                        <input type="text" id="item-value" placeholder="Wartość (#hex)" style="flex:1">
+                        <input type="number" id="item-price" placeholder="Cena" value="0" style="width:80px">
+                    </div>
+
+                    <button class="primary" onclick="addItem()" style="width:100%; margin-top:10px;">Dodaj do
+                        Bazy</button>
+                </div>
+
+                <div style="margin-top:2rem;">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                        <span style="font-weight:600; font-size:0.9rem; color:var(--text-muted);">KATALOG BAZY
+                            DANYCH</span>
+                    </div>
+                    <div id="items-list" class="list-container">
+                        <!-- Items injected here -->
                     </div>
                 </div>
+            </div>
 
-                <div class="box">
-                    <h3>📦 Katalog Przedmiotów (Sklep)</h3>
-                    <p style="font-size:0.8em; color:#aaa;">"Do Sklepu" = widoczny dla graczy. "Usuń" = usuwa
-                        permanentnie.</p>
-                    <div id="items-list">Loading...</div>
+            <!-- ZARZĄDZANIE GRACZAMI -->
+            <div class="card">
+                <h3>👥 Baza Użytkowników</h3>
+                <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+                    <button class="primary" onclick="socket.emit('admin_get_users')"
+                        style="font-size:0.75rem; padding:5px 10px;">ODŚWIEŻ LISTĘ</button>
+                </div>
+
+                <div id="users-list" class="list-container">
+                    <!-- Users injected here -->
                 </div>
             </div>
 
-            <!-- SEKCJA 2: GRACZE -->
-            <div>
-                <div class="box">
-                    <h3>👥 Lista Graczy <button class="info" style="float:right; padding:2px 8px; font-size:0.8em;"
-                            onclick="socket.emit('admin_get_users')">Odśwież</button></h3>
-                    <div id="users-list">Loading...</div>
-                </div>
-            </div>
         </div>
     </div>
+
+    <div id="notification-area"></div>
 
     <script>
         const socket = io();
 
-        // --- LOGIN ---
+        // --- AUTH ---
         function login() {
             const l = document.getElementById('admin-login').value;
             const p = document.getElementById('admin-pass').value;
@@ -176,120 +419,134 @@
         }
 
         socket.on('admin_success', () => {
-            console.log("Admin login successful, showing panel..."); // DEBUG
-            document.getElementById('login-overlay').classList.add('hidden');
-            document.getElementById('admin-panel').classList.remove('hidden');
-            loadAll();
-        });
-
-        socket.on('admin_error', msg => document.getElementById('msg').innerText = msg);
-        socket.on('admin_msg', msg => {
-            const el = document.getElementById('admin-status');
-            el.innerText = msg;
-            setTimeout(() => el.innerText = '', 3000);
-        });
-
-        function loadAll() {
+            document.getElementById('login-overlay').style.display = 'none';
+            document.getElementById('admin-panel').classList.add('active');
             socket.emit('admin_get_items');
             socket.emit('admin_get_users');
-        }
+            showToast("Zalogowano pomyślnie!", "success");
+        });
 
-        // Auto-refresh when needed
-        socket.on('admin_refresh_users', () => socket.emit('admin_get_users'));
+        socket.on('admin_error', msg => {
+            document.getElementById('auth-error').innerText = msg;
+        });
 
-        // --- ITEMS ---
+        // --- ITEMS LOGIC ---
         function addItem() {
             const name = document.getElementById('item-name').value;
             const type = document.getElementById('item-type').value;
             const value = document.getElementById('item-value').value;
             const price = document.getElementById('item-price').value;
+
+            if (!name || !value) return showToast("Uzupełnij wszystkie pola!", "danger");
+
             socket.emit('admin_add_item', { name, type, value, price });
+            // Clear inputs
+            document.getElementById('item-name').value = '';
+            document.getElementById('item-value').value = '';
         }
 
         socket.on('admin_item_list', items => {
             const list = document.getElementById('items-list');
             list.innerHTML = '';
-            items.forEach(item => {
-                const div = document.createElement('div');
-                div.className = 'item-row';
-                const statusColor = item.inShop ? '#00ff88' : '#aaa';
-                const statusText = item.inShop ? 'W SKLEPIE' : 'UKRYTY';
 
-                div.innerHTML = `
-                    <div>
-                        <strong style="color:${item.value}">${item.name}</strong> (${item.price})
-                        <br><span style="font-size:0.8em; color:${statusColor}">${statusText}</span>
+            if (items.length === 0) {
+                list.innerHTML = '<div style="text-align:center; color:#444; padding:20px;">Brak przedmiotów w bazie</div>';
+                return;
+            }
+
+            items.forEach(item => {
+                const el = document.createElement('div');
+                el.className = 'list-item';
+                el.innerHTML = `
+                    <div class="item-info">
+                        <strong style="color:${item.value}">${item.name}</strong>
+                        <div class="item-meta">
+                             Cena: ${item.price} | 
+                             <span class="status-badge ${item.inShop ? 'instore' : 'hidden'}">
+                                ${item.inShop ? 'W SKLEPIE' : 'UKRYTY'}
+                             </span>
+                        </div>
                     </div>
-                    <div>
+                    <div class="btn-group">
                         <button class="${item.inShop ? 'warning' : 'primary'}" 
-                            onclick="toggleShop('${item._id}', ${!item.inShop})">
-                            ${item.inShop ? 'Ukryj' : 'Do Sklepu'}
+                            onclick="socket.emit('admin_toggle_shop', { id: '${item._id}', inShop: ${!item.inShop} })"
+                            style="padding:5px 10px; font-size:0.7rem;">
+                            ${item.inShop ? 'UKRYJ' : 'DO SKLEPU'}
                         </button>
-                        <button class="danger" onclick="deleteItem('${item._id}')">X</button>
+                        <button class="danger" onclick="deleteItem('${item._id}')" 
+                            style="padding:5px 10px; font-size:0.7rem;">✕</button>
                     </div>
                 `;
-                list.appendChild(div);
+                list.appendChild(el);
             });
         });
 
-        function toggleShop(id, state) {
-            socket.emit('admin_toggle_shop', { id, inShop: state });
-        }
-
         function deleteItem(id) {
-            if (confirm('USUNĄĆ PERMANENTNIE? Jeśli to zrobisz, gracze stracą ten przedmiot z ekwipunku! Lepiej użyj "Ukryj".')) {
+            if (confirm("Czy na pewno chcesz trwale usunąć ten przedmiot z bazy?")) {
                 socket.emit('admin_delete_item_permanent', id);
             }
         }
 
-        // --- USERS ---
+        // --- USERS LOGIC ---
         socket.on('admin_user_list', users => {
             const list = document.getElementById('users-list');
             list.innerHTML = '';
+
             users.forEach(u => {
-                const div = document.createElement('div');
-                div.className = 'user-row';
-                div.innerHTML = `
-                    <div>
-                        <span class="status-dot ${u.online ? 'online' : 'offline'}"></span>
-                        <strong>${u.username}</strong>
-                        <div style="font-size:0.8em; color:#888;">Items: ${u.inventory.length} | Pass: ****</div>
-                    </div>
-                    <div>
-                        <button class="info" onclick="showInventory('${u.username}', '${u._id}', '${encodeURIComponent(JSON.stringify(u.inventory))}')">Ekw</button>
-                        <button class="warning" onclick="changePass('${u._id}', '${u.username}')">Hasło</button>
-                    </div>
+                const el = document.createElement('div');
+                el.className = 'list-item';
+                el.innerHTML = `
+                   <div style="display:flex; align-items:center; gap:10px;">
+                        <div class="status-badge ${u.online ? 'online' : 'offline'}" 
+                             style="width:8px; height:8px; padding:0; border-radius:50%;"></div>
+                        <div class="item-info">
+                            <strong>${u.username}</strong>
+                            <div class="item-meta">Highscore: ${u.highscore} | Items: ${u.inventory.length}</div>
+                        </div>
+                   </div>
+                   <div class="btn-group">
+                        <button class="primary" style="background:#2d3748; box-shadow:none;" 
+                            onclick="manageInv('${u.username}', '${u._id}', '${encodeURIComponent(JSON.stringify(u.inventory))}')">EKW</button>
+                         <button class="primary" style="background:#2d3748; box-shadow:none;"
+                            onclick="changePass('${u._id}')">HASŁO</button>
+                   </div>
                 `;
-                list.appendChild(div);
+                list.appendChild(el);
             });
         });
 
-        function changePass(uid, name) {
-            const newPass = prompt(`Podaj nowe hasło dla gracza ${name}:`);
-            if (newPass && newPass.length >= 7) {
-                socket.emit('admin_change_pass', { userId: uid, newPass });
-            } else if (newPass) {
-                alert("Hasło za krótkie!");
+        // Auto-refresh hook
+        socket.on('admin_refresh_users', () => socket.emit('admin_get_users'));
+
+        function changePass(uid) {
+            const pass = prompt("Podaj nowe hasło:");
+            if (pass) socket.emit('admin_change_pass', { userId: uid, newPass: pass });
+        }
+
+        function manageInv(name, uid, data) {
+            const inv = JSON.parse(decodeURIComponent(data));
+            let msg = `EKWIPUNEK: ${name}\n\n`;
+            if (inv.length === 0) msg += "(Pusto)";
+            else msg += inv.map(i => `- ${i.name} [${i._id}]`).join('\n');
+
+            const toRemove = prompt(msg + '\n\nAby usunąć przedmiot, wklej jego ID poniżej:');
+            if (toRemove) {
+                socket.emit('admin_remove_user_item', { userId: uid, itemId: toRemove });
             }
         }
 
-        function showInventory(name, uid, invData) {
-            const inv = JSON.parse(decodeURIComponent(invData));
-            let html = `Ekwipunek gracza ${name}:\n`;
-            if (inv.length === 0) html += "(Pusto)";
+        // --- TOASTS ---
+        socket.on('admin_msg', msg => showToast(msg));
 
-            // To simple alert for now, could be modal
-            // Let's make a quick temporary modal logic or simpler: detailed delete prompts
-
-            if (inv.length === 0) return alert(html);
-
-            const itemId = prompt(`${html}\n\nWpisz ID przedmiotu aby go usunąć, lub Anuluj.\n` +
-                inv.map(i => `${i.name} [ID: ${i._id}]`).join('\n')
-            );
-
-            if (itemId) {
-                socket.emit('admin_remove_user_item', { userId: uid, itemId });
-            }
+        function showToast(msg, type = 'info') {
+            const area = document.getElementById('notification-area');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            if (type === 'danger') toast.style.borderLeftColor = 'var(--danger)';
+            if (type === 'success') toast.style.borderLeftColor = 'var(--success)';
+            toast.innerText = msg;
+            area.appendChild(toast);
+            setTimeout(() => toast.remove(), 4000);
         }
 
     </script>
