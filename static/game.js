@@ -178,14 +178,21 @@ socket.on('shop_items', (items) => {
     list.innerHTML = '';
 
     items.forEach(item => {
+        const isOwned = myInventory.some(i => i._id === item._id);
         const div = document.createElement('div');
         div.style.background = '#222';
         div.style.padding = '10px';
         div.style.border = '1px solid #444';
+
+        let buttonHtml = `<button onclick="buyItem('${item._id}')">KUP</button>`;
+        if (isOwned) {
+            buttonHtml = `<button disabled style="background:#444; cursor:not-allowed; opacity:0.7;">POSIADASZ</button>`;
+        }
+
         div.innerHTML = `
             <strong style="color:${item.value}">${item.name}</strong><br>
             Cena: ${item.price}<br>
-            <button onclick="buyItem('${item._id}')">KUP</button>
+            ${buttonHtml}
         `;
         list.appendChild(div);
     });
@@ -686,6 +693,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
