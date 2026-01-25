@@ -108,9 +108,12 @@ io.on('connection', (socket) => {
 
     // --- ADMIN ---
     socket.on('admin_login', ({ login, password }) => {
+        console.log(`[DEBUG] Admin login attempt. Login: ${login}`);
         if (login === 'admin' && password === 'admin123') {
+            console.log('[DEBUG] Admin login success');
             socket.emit('admin_success');
         } else {
+            console.log('[DEBUG] Admin login failed');
             socket.emit('admin_error', 'Błędne dane administratora');
         }
     });
@@ -429,6 +432,7 @@ function startBotAI(roomId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
