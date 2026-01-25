@@ -400,6 +400,37 @@ io.on('connection', (socket) => {
     socket.on('disconnect', () => {
         handleDisconnect(socket);
     });
+
+    // --- STATS ---
+    socket.on('get_stats', async (username) => {
+        try {
+            // Global Top 10
+            const topUsers = await User.find({}, 'username trophies characterTrophies').sort({ trophies: -1 }).limit(10);
+
+            // My Stats
+            let myStats = null;
+            if (username) {
+                const user = await User.findOne({ username });
+                if (user) {
+                    myStats = {
+                        username: user.username,
+                        trophies: user.trophies,
+                        characterTrophies: user.characterTrophies,
+                    };
+                }
+            }
+
+            const leaderboard = topUsers.map(u => ({
+                username: u.username,
+                trophies: u.trophies || 0,
+                favChar: getFavChar(u.characterTrophies)
+            }));
+
+            socket.emit('stats_data', { leaderboard, myStats });
+        } catch (e) {
+            console.error(e);
+        }
+    });
 });
 
 function handleDisconnect(socket) {
@@ -589,37 +620,6 @@ async function handleGameEnd(winnerId, loserId, winnerChar, loserChar) {
     }
 }
 
-// --- STATS ---
-socket.on('get_stats', async (username) => {
-    try {
-        // Global Top 10
-        const topUsers = await User.find({}, 'username trophies characterTrophies').sort({ trophies: -1 }).limit(10);
-
-        // My Stats
-        let myStats = null;
-        if (username) {
-            const user = await User.findOne({ username });
-            if (user) {
-                myStats = {
-                    username: user.username,
-                    trophies: user.trophies,
-                    characterTrophies: user.characterTrophies,
-                };
-            }
-        }
-
-        const leaderboard = topUsers.map(u => ({
-            username: u.username,
-            trophies: u.trophies || 0,
-            favChar: getFavChar(u.characterTrophies)
-        }));
-
-        socket.emit('stats_data', { leaderboard, myStats });
-    } catch (e) {
-        console.error(e);
-    }
-});
-
 function getFavChar(charMap) {
     if (!charMap || charMap.size === 0) return '-';
     let max = -1;
@@ -635,6 +635,7 @@ function getFavChar(charMap) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
