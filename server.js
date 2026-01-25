@@ -23,7 +23,8 @@ const UserSchema = new mongoose.Schema({
     highscore: { type: Number, default: 0 },
     coins: { type: Number, default: 0 },
     inventory: [{ type: mongoose.Schema.Types.ObjectId, ref: 'ShopItem' }],
-    nickColor: { type: String, default: '#ffffff' }
+    nickColor: { type: String, default: '#ffffff' },
+    character: { type: String, default: 'skobi' }
 });
 const User = mongoose.model('User', UserSchema);
 
@@ -96,7 +97,8 @@ io.on('connection', (socket) => {
                     username,
                     inventory: user.inventory,
                     nickColor: user.nickColor,
-                    coins: user.coins
+                    coins: user.coins,
+                    character: user.character || 'skobi'
                 });
             } else {
                 console.log('[DEBUG] Invalid credentials.');
@@ -267,15 +269,31 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('change_character', async ({ username, charId }) => {
+        try {
+            // Basic validation
+            const validChars = ['skobi'];
+            if (!validChars.includes(charId)) return;
+
+            const user = await User.findOne({ username });
+            if (user) {
+                user.character = charId;
+                await user.save();
+                socket.emit('user_update', { character: charId });
+            }
+        } catch (e) { console.error(e); }
+    });
+
     // --- GAME ---
     socket.on('find_game', async (username) => {
         if (lobby.find(p => p.id === socket.id)) return;
 
-        // Pobierz dane gracza (kolor)
+        // Pobierz dane gracza (kolor, postac)
         const user = await User.findOne({ username });
         const nickColor = user ? user.nickColor : '#ffffff';
+        const character = user ? (user.character || 'skobi') : 'skobi';
 
-        const playerInfo = { id: socket.id, username, socket, nickColor };
+        const playerInfo = { id: socket.id, username, socket, nickColor, character };
         lobby.push(playerInfo);
         socket.emit('waiting_for_game');
 
@@ -404,8 +422,8 @@ function createRoom(p1, p2) {
     const roomData = {
         id: roomId,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor },
-            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50, nickColor: p2.nickColor }
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor, character: p1.character },
+            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50, nickColor: p2.nickColor, character: p2.character }
         }
     };
     rooms[roomId] = roomData;
@@ -421,8 +439,8 @@ function createRoomWithBot(p1) {
         id: roomId,
         hasBot: true,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor },
-            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true, nickColor: '#ff0055' }
+            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor, character: p1.character },
+            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true, nickColor: '#ff0055', character: 'skobi' }
         }
     };
     rooms[roomId] = roomData;
@@ -514,6 +532,7 @@ async function handleGameEnd(winnerId, loserId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
