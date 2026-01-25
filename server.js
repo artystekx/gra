@@ -181,7 +181,7 @@ io.on('connection', (socket) => {
 
     // Zarządzanie Graczami
     socket.on('admin_get_users', async () => {
-        const users = await User.find({}, 'username highscore inventory nickColor coins').populate('inventory');
+        const users = await User.find({}, 'username highscore inventory nickColor coins trophies characterTrophies').populate('inventory');
         const onlineUsers = Object.values(socketUserMap);
 
         const userList = users.map(u => ({
@@ -191,7 +191,9 @@ io.on('connection', (socket) => {
             inventory: u.inventory,
             highscore: u.highscore,
             nickColor: u.nickColor,
-            coins: u.coins
+            coins: u.coins,
+            trophies: u.trophies || 0,
+            characterTrophies: u.characterTrophies || {}
         }));
         socket.emit('admin_user_list', userList);
     });
@@ -220,6 +222,77 @@ io.on('connection', (socket) => {
             socket.emit('admin_refresh_users');
         } catch (e) {
             console.error(e);
+        }
+    });
+
+    socket.on('admin_add_user_item', async ({ userId, itemId }) => {
+        try {
+            await User.findByIdAndUpdate(userId, { $addToSet: { inventory: itemId } });
+            const user = await User.findById(userId).populate('inventory');
+            const userSocketId = Object.keys(socketUserMap).find(key => socketUserMap[key] === user.username);
+            if (userSocketId) {
+                io.to(userSocketId).emit('inventory_update', user.inventory);
+            }
+            socket.emit('admin_msg', 'Przedmiot dodany graczowi');
+            socket.emit('admin_refresh_users');
+        } catch (e) {
+            console.error(e);
+            socket.emit('admin_msg', 'Błąd dodawania przedmiotu');
+        }
+    });
+
+    socket.on('admin_delete_user', async (userId) => {
+        try {
+            // Force disconnect if online
+            const user = await User.findById(userId);
+            if (user) {
+                const userSocketId = Object.keys(socketUserMap).find(key => socketUserMap[key] === user.username);
+                if (userSocketId) {
+                    io.sockets.sockets.get(userSocketId)?.disconnect(true);
+                    delete socketUserMap[userSocketId];
+                }
+            }
+            await User.findByIdAndDelete(userId);
+            socket.emit('admin_msg', 'Gracz usunięty!');
+            socket.emit('admin_refresh_users');
+        } catch (e) {
+            console.error(e);
+            socket.emit('admin_msg', 'Błąd usuwania gracza');
+        }
+    });
+
+    socket.on('admin_set_trophies', async ({ userId, character, amount }) => {
+        try {
+            // Find user
+            const user = await User.findById(userId);
+            if (!user) return;
+
+            // Set trophies map
+            if (!user.characterTrophies) user.characterTrophies = new Map();
+            user.characterTrophies.set(character, parseInt(amount));
+
+            // Recalculate total
+            let total = 0;
+            for (let t of user.characterTrophies.values()) total += t;
+            user.trophies = total;
+
+            await user.save();
+
+            // Notify if online
+            const userSocketId = Object.keys(socketUserMap).find(key => socketUserMap[key] === user.username);
+            if (userSocketId) {
+                io.to(userSocketId).emit('trophy_update', {
+                    total: user.trophies,
+                    character: character,
+                    charTrophies: amount
+                });
+            }
+
+            socket.emit('admin_msg', `Ustawiono ${amount} pucharów na ${character}`);
+            socket.emit('admin_refresh_users');
+        } catch (e) {
+            console.error(e);
+            socket.emit('admin_msg', 'Błąd ustawiania pucharów');
         }
     });
 
@@ -635,6 +708,7 @@ function getFavChar(charMap) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
