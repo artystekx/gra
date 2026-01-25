@@ -574,11 +574,14 @@ function draw() {
 }
 
 function gameLoop() {
-    if (!isGameStarted) return;
-    update();
+    if (isGameStarted) {
+        update();
+    }
+    // Always draw (so we see the game frozen behind countdown)
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
