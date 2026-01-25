@@ -368,11 +368,22 @@
                     <input type="text" id="item-name" placeholder="Nazwa wyświetlana (np. Cyber Blue)">
 
                     <div class="form-row">
-                        <select id="item-type" style="flex:1">
+                        <select id="item-type" style="flex:1" onchange="toggleItemInputs()">
                             <option value="color">Typ: Kolor Nicku</option>
+                            <option value="coins">Typ: Paczka Monet</option>
                         </select>
-                        <input type="text" id="item-value" placeholder="Wartość (#hex)" style="flex:1">
+                        <div id="item-value-container" style="flex:1; display:flex;">
+                            <input type="text" id="item-value" placeholder="Wartość (#hex)" style="width:100%;">
+                        </div>
                         <input type="number" id="item-price" placeholder="Cena" value="0" style="width:80px">
+                    </div>
+
+                    <div id="coin-settings" class="form-row hidden" style="margin-top:10px;">
+                        <input type="number" id="coin-amount" placeholder="Ilość monet (np. 100)" style="flex:1">
+                        <div style="flex:1; display:flex; align-items:center;">
+                            <input type="checkbox" id="one-time" style="width:auto; margin-right:10px;">
+                            <label for="one-time" style="font-size:0.85rem; color:#aaa;">Jednorazowy?</label>
+                        </div>
                     </div>
 
                     <button class="primary" onclick="addItem()" style="width:100%; margin-top:10px;">Dodaj do
@@ -404,6 +415,34 @@
             </div>
 
         </div>
+
+        <div class="grid-container" style="margin-top:20px;">
+            <!-- ZARZĄDZANIE KODAMI -->
+            <div class="card">
+                <h3>🎟️ Kody Promocyjne</h3>
+                <div class="form-group">
+                    <label style="font-size:0.85rem; color:var(--text-muted); margin-bottom:5px; display:block;">Nowy
+                        Kod</label>
+                    <div class="form-row">
+                        <input type="text" id="code-name" placeholder="KOD (np. START2024)" style="flex:1">
+                        <select id="code-type" style="width:120px">
+                            <option value="coins">Monety</option>
+                            <option value="item">Przedmiot</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <input type="text" id="code-value" placeholder="Wartość (Ilość/ID)" style="flex:1">
+                        <input type="number" id="code-uses" placeholder="Max użyć (-1 = ∞)" value="-1"
+                            style="width:120px">
+                    </div>
+                    <button class="primary" onclick="addCode()" style="width:100%;">Utwórz Kod</button>
+                </div>
+
+                <div id="codes-list" class="list-container" style="margin-top:20px;">
+                    <!-- Codes injected here -->
+                </div>
+            </div>
+        </div>
     </div>
 
     <div id="notification-area"></div>
@@ -423,6 +462,7 @@
             document.getElementById('admin-panel').classList.add('active');
             socket.emit('admin_get_items');
             socket.emit('admin_get_users');
+            socket.emit('admin_get_codes');
             showToast("Zalogowano pomyślnie!", "success");
         });
 
@@ -431,18 +471,50 @@
         });
 
         // --- ITEMS LOGIC ---
+        function toggleItemInputs() {
+            const type = document.getElementById('item-type').value;
+            const valInput = document.getElementById('item-value');
+            const coinSettings = document.getElementById('coin-settings');
+
+            if (type === 'coins') {
+                valInput.disabled = true;
+                valInput.placeholder = "(Niedostępne dla monet)";
+                valInput.value = "";
+                coinSettings.style.display = 'flex';
+            } else {
+                valInput.disabled = false;
+                valInput.placeholder = "Wartość (#hex)";
+                coinSettings.style.display = 'none';
+            }
+        }
+
+        // Init toggle
+        toggleItemInputs();
+
         function addItem() {
             const name = document.getElementById('item-name').value;
             const type = document.getElementById('item-type').value;
             const value = document.getElementById('item-value').value;
             const price = document.getElementById('item-price').value;
 
-            if (!name || !value) return showToast("Uzupełnij wszystkie pola!", "danger");
+            // Coin specific
+            const coinAmount = document.getElementById('coin-amount').value;
+            const oneTime = document.getElementById('one-time').checked;
 
-            socket.emit('admin_add_item', { name, type, value, price });
+            if (!name) return showToast("Podaj nazwę!", "danger");
+            if (type === 'color' && !value) return showToast("Podaj kolor!", "danger");
+            if (type === 'coins' && !coinAmount) return showToast("Podaj ilość monet!", "danger");
+
+            socket.emit('admin_add_item', {
+                name, type, value, price,
+                coinAmount: type === 'coins' ? parseInt(coinAmount) : 0,
+                oneTime: type === 'coins' ? oneTime : false
+            });
+
             // Clear inputs
             document.getElementById('item-name').value = '';
             document.getElementById('item-value').value = '';
+            document.getElementById('coin-amount').value = '';
         }
 
         socket.on('admin_item_list', items => {
@@ -616,8 +688,58 @@
             setTimeout(() => toast.remove(), 4000);
         }
 
+        }
+
+        // --- CODES LOGIC ---
+        function addCode() {
+            const code = document.getElementById('code-name').value;
+            const type = document.getElementById('code-type').value;
+            const value = document.getElementById('code-value').value;
+            const uses = document.getElementById('code-uses').value;
+
+            if (!code || !value) return showToast("Uzupełnij pola kodu!", "danger");
+
+            socket.emit('admin_create_code', {
+                code,
+                rewardType: type,
+                rewardValue: value,
+                maxUses: parseInt(uses)
+            });
+
+            document.getElementById('code-name').value = '';
+            document.getElementById('code-value').value = '';
+        }
+
+        socket.on('admin_code_list', codes => {
+            const list = document.getElementById('codes-list');
+            list.innerHTML = '';
+
+            if (codes.length === 0) {
+                list.innerHTML = '<div style="text-align:center; color:#444;">Brak kodów</div>';
+                return;
+            }
+
+            codes.forEach(c => {
+                const el = document.createElement('div');
+                el.className = 'list-item';
+                el.innerHTML = `
+                    <div class="item-info">
+                        <strong style="color:var(--accent)">${c.code}</strong>
+                        <div class="item-meta">
+                            Nagroda: ${c.rewardType === 'coins' ? c.rewardValue + ' monet' : 'Przedmiot ' + c.rewardValue} <br>
+                            Użycia: ${c.uses} / ${c.maxUses === -1 ? '∞' : c.maxUses}
+                        </div>
+                    </div>
+                    <button class="danger" onclick="socket.emit('admin_delete_code', '${c._id}')" style="padding:5px 10px;">✕</button>
+                `;
+                list.appendChild(el);
+            });
+        });
+
     </script>
 </body>
+
+</html>
 
 </html>
 
