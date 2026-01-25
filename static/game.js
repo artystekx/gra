@@ -71,6 +71,16 @@ document.getElementById('play-btn').onclick = () => {
     socket.emit('find_game', myUsername);
 };
 
+window.leaveQueue = () => {
+    socket.emit('leave_queue');
+    showScreen('menu-screen');
+};
+
+socket.on('queue_left', () => {
+    // Confirmation from server, already handled by UI switch but good for sync
+    console.log("Queue left confirmed");
+});
+
 document.getElementById('shop-btn').onclick = () => {
     showScreen('shop-screen');
     socket.emit('get_shop_items');
@@ -265,8 +275,39 @@ socket.on('game_start', (data) => {
     players = data.players;
     Object.values(players).forEach(p => { p.targetX = p.x; p.targetY = p.y; });
     myId = socket.id;
-    isGameStarted = true;
+    isGameStarted = false; // Wait for countdown
+
+    // Opponent Name Logic
+    const opponent = Object.values(players).find(p => p.id !== myId);
+    let oppName = opponent ? opponent.username : "???";
+    if (opponent && opponent.id === 'BOT_AI') oppName = "BOT AI";
+
     showScreen('game-container');
+
+    // Countdown Logic
+    const overlay = document.getElementById('countdown-overlay');
+    const vsText = document.getElementById('vs-text');
+    const countNum = document.getElementById('countdown-number');
+
+    overlay.style.display = 'flex';
+    vsText.innerText = `VS ${oppName}`;
+    countNum.innerText = "3";
+
+    let count = 3;
+    const interval = setInterval(() => {
+        count--;
+        if (count > 0) {
+            countNum.innerText = count;
+        } else if (count === 0) {
+            countNum.innerText = "START!";
+            countNum.style.color = "#00ff00";
+        } else {
+            clearInterval(interval);
+            overlay.style.display = 'none';
+            isGameStarted = true;
+        }
+    }, 1000);
+
     requestAnimationFrame(gameLoop);
 });
 
@@ -500,6 +541,7 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
 
 
 
