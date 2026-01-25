@@ -35,7 +35,8 @@
             <div class="button-group">
                 <button id="play-btn" class="primary">⚔️ ZAGRAJ (1v1)</button>
                 <button id="shop-btn">🛒 SKLEP</button>
-                <button id="inventory-btn">👤 EKWIPUNEK</button>
+                <button id="character-btn">👤 POSTACIE</button>
+                <button id="inventory-btn">🎒 EKWIPUNEK</button>
                 <button disabled>📊 STATYSTYKI</button>
                 <button id="logout-btn" class="danger">WYLOGUJ</button>
             </div>
@@ -76,6 +77,26 @@
                 <!-- Ekwipunek tu -->
             </div>
 
+            <button class="danger" onclick="showScreen('menu-screen')">WRÓĆ</button>
+        </div>
+    </div>
+
+    <!-- POSTACIE (Domyślnie ukryte) -->
+    <div id="characters-screen" class="screen hidden">
+        <div class="box" style="width: 600px;">
+            <h2>Wybierz Postać</h2>
+            <div id="char-list"
+                style="display: flex; gap: 20px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap;">
+                <!-- Skobi Card -->
+                <div class="char-card active" id="card-skobi" onclick="selectChar('skobi')"
+                    style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 10px; border: 2px solid var(--accent-color); cursor: pointer; transition: 0.2s;">
+                    <img src="/skobi.png" width="64" height="64"
+                        style="image-rendering: pixelated; margin-bottom: 10px;">
+                    <h3 style="margin: 0; color: #fff;">Skobi</h3>
+                    <p style="font-size: 0.8rem; color: #aaa;">Domyślny żołnierz</p>
+                </div>
+            </div>
+            <button class="primary" id="confirm-char-btn" onclick="confirmCharacter()" disabled>WYBRANA</button>
             <button class="danger" onclick="showScreen('menu-screen')">WRÓĆ</button>
         </div>
     </div>
