@@ -26,20 +26,68 @@
         </div>
     </div>
 
+    <div id="styles-screen" class="screen hidden" style="z-index:9999"></div> <!-- Placeholder if needed -->
     <!-- 2. MENU GŁÓWNE (Domyślnie ukryte) -->
     <div id="menu-screen" class="screen hidden">
         <div class="box">
             <h2>Witaj, <span id="current-user" style="color:var(--accent-color)">Gracz</span></h2>
-            <div style="margin-bottom: 20px; font-size: 1.2rem;">💰 Monety: <span id="menu-coins"
-                    style="color: gold;">0</span></div>
+            <div style="margin-bottom: 20px; font-size: 1.2rem;">
+                💰 Monety: <span id="menu-coins" style="color: gold;">0</span>
+                &nbsp; | &nbsp;
+                🏆 Puchary: <span id="menu-trophies" style="color: var(--accent-color);">0</span>
+            </div>
             <div class="button-group">
                 <button id="play-btn" class="primary">⚔️ ZAGRAJ (1v1)</button>
                 <button id="shop-btn">🛒 SKLEP</button>
                 <button id="character-btn">👤 POSTACIE</button>
                 <button id="inventory-btn">🎒 EKWIPUNEK</button>
-                <button disabled>📊 STATYSTYKI</button>
+                <button id="stats-btn">📊 STATYSTYKI</button>
                 <button id="logout-btn" class="danger">WYLOGUJ</button>
             </div>
+        </div>
+    </div>
+
+    <!-- STATYSTYKI (Domyślnie ukryte) -->
+    <div id="stats-screen" class="screen hidden">
+        <div class="box" style="width: 700px; max-width: 95%;">
+            <h2>Statystyki</h2>
+
+            <div style="display: flex; gap: 10px; margin-bottom: 20px; justify-content: center;">
+                <button id="stats-tab-global" onclick="switchStatsTab('global')" class="primary">TOP 10
+                    Globalne</button>
+                <button id="stats-tab-my" onclick="switchStatsTab('my')">Moje Statystyki</button>
+            </div>
+
+            <!-- Global -->
+            <div id="stats-content-global" style="text-align: left;">
+                <table style="width: 100%; border-collapse: collapse; color: #fff;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid #444;">
+                            <th style="padding: 10px;">#</th>
+                            <th>Gracz</th>
+                            <th>🏆</th>
+                            <th>Ulubiona Postać</th>
+                        </tr>
+                    </thead>
+                    <tbody id="global-stats-list">
+                        <!-- Wiersze z JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Moje -->
+            <div id="stats-content-my" class="hidden" style="text-align: left;">
+                <div id="my-stats-summary"
+                    style="margin-bottom: 20px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 8px;">
+                    <!-- Ogólne info -->
+                </div>
+                <h3>Puchary na postaciach:</h3>
+                <div id="my-chars-stats-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <!-- Karty postaci -->
+                </div>
+            </div>
+
+            <button class="danger" onclick="showScreen('menu-screen')" style="margin-top: 20px;">WRÓĆ</button>
         </div>
     </div>
 
@@ -94,6 +142,8 @@
                         style="image-rendering: pixelated; margin-bottom: 10px;">
                     <h3 style="margin: 0; color: #fff;">Skobi</h3>
                     <p style="font-size: 0.8rem; color: #aaa;">Domyślny żołnierz</p>
+                    <p style="margin: 5px 0 0 0; font-weight: bold; color: yellow;">🏆 <span
+                            id="trophies-skobi">0</span></p>
                 </div>
             </div>
             <button class="primary" id="confirm-char-btn" onclick="confirmCharacter()" disabled>WYBRANA</button>
