@@ -296,6 +296,15 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('leave_queue', () => {
+        const index = lobby.findIndex(p => p.id === socket.id);
+        if (index !== -1) {
+            lobby.splice(index, 1);
+            clearTimeout(socket.gameTimer);
+            socket.emit('queue_left');
+        }
+    });
+
     socket.on('move', (data) => {
         if (socket.roomId && rooms[socket.roomId]) {
             const room = rooms[socket.roomId];
@@ -418,7 +427,8 @@ function createRoomWithBot(p1) {
     };
     rooms[roomId] = roomData;
     io.to(roomId).emit('game_start', { players: roomData.players });
-    startBotAI(roomId);
+    // Opóźnienie startu bota o 4 sekundy (na odliczanie)
+    setTimeout(() => startBotAI(roomId), 4000);
 }
 
 function startBotAI(roomId) {
@@ -504,6 +514,7 @@ async function handleGameEnd(winnerId, loserId) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
