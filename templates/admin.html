@@ -468,6 +468,8 @@
                         </div>
                     </div>
                     <div class="btn-group">
+                        <button class="primary" onclick="editPrice('${item._id}', ${item.price})"
+                            style="padding:5px 10px; font-size:0.7rem; background:#444;">EDYTUJ CENĘ</button>
                         <button class="${item.inShop ? 'warning' : 'primary'}" 
                             onclick="socket.emit('admin_toggle_shop', { id: '${item._id}', inShop: ${!item.inShop} })"
                             style="padding:5px 10px; font-size:0.7rem;">
@@ -487,6 +489,18 @@
             }
         }
 
+        function editPrice(id, currentPrice) {
+            const newPrice = prompt("Podaj nową cenę:", currentPrice);
+            if (newPrice !== null) {
+                const p = parseInt(newPrice);
+                if (!isNaN(p) && p >= 0) {
+                    socket.emit('admin_update_price', { id, newPrice: p });
+                } else {
+                    showToast("Podaj poprawną liczbę!", "danger");
+                }
+            }
+        }
+
         // --- USERS LOGIC ---
         socket.on('admin_user_list', users => {
             const list = document.getElementById('users-list');
@@ -501,7 +515,7 @@
                              style="width:8px; height:8px; padding:0; border-radius:50%;"></div>
                         <div class="item-info">
                             <strong>${u.username}</strong>
-                            <div class="item-meta">Highscore: ${u.highscore} | Items: ${u.inventory.length}</div>
+                            <div class="item-meta">Highscore: ${u.highscore} | Coins: ${u.coins} | Items: ${u.inventory.length}</div>
                         </div>
                    </div>
                    <div class="btn-group">
