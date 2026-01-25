@@ -296,6 +296,27 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('admin_set_coins', async ({ userId, amount }) => {
+        try {
+            const user = await User.findById(userId);
+            if (!user) return;
+
+            user.coins = parseInt(amount);
+            await user.save();
+
+            // Notify if online
+            const userSocketId = Object.keys(socketUserMap).find(key => socketUserMap[key] === user.username);
+            if (userSocketId) {
+                io.to(userSocketId).emit('coins_update', user.coins);
+            }
+            socket.emit('admin_msg', `Ustawiono ${amount} monet dla gracza ${user.username}`);
+            socket.emit('admin_refresh_users');
+        } catch (e) {
+            console.error(e);
+            socket.emit('admin_msg', 'Błąd ustawiania monet');
+        }
+    });
+
     async function sendAdminItems(socket) {
         const items = await ShopItem.find({});
         socket.emit('admin_item_list', items);
@@ -708,6 +729,7 @@ function getFavChar(charMap) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
