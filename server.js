@@ -419,6 +419,58 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('redeem_code', async ({ username, code }) => {
+        try {
+            const promo = await PromoCode.findOne({ code });
+            if (!promo) return socket.emit('shop_msg', 'Kod nie istnieje');
+
+            const user = await User.findOne({ username });
+            if (!user) return;
+
+            // Check if already used
+            if (user.redeemedCodes.includes(promo.code)) {
+                return socket.emit('shop_msg', 'Już wykorzystałeś ten kod!');
+            }
+
+            // Check max uses
+            if (promo.maxUses !== -1 && promo.uses >= promo.maxUses) {
+                return socket.emit('shop_msg', 'Kod wyczerpany!');
+            }
+
+            // Grant Reward
+            let msg = "";
+            if (promo.rewardType === 'coins') {
+                const amount = parseInt(promo.rewardValue);
+                user.coins += amount;
+                msg = `Otrzymano ${amount} monet!`;
+            } else if (promo.rewardType === 'item') {
+                if (!user.inventory.includes(promo.rewardValue)) {
+                    user.inventory.push(promo.rewardValue);
+                    msg = "Otrzymano przedmiot!";
+                } else {
+                    msg = "Masz już ten przedmiot (ale kod zaliczony).";
+                }
+            }
+
+            // Update stats
+            user.redeemedCodes.push(promo.code);
+            promo.uses += 1;
+            promo.usedBy.push(user._id);
+
+            await user.save();
+            await promo.save();
+
+            const populatedUser = await User.findOne({ username }).populate('inventory');
+            socket.emit('inventory_update', populatedUser.inventory);
+            socket.emit('coins_update', user.coins);
+            socket.emit('shop_msg', msg);
+
+        } catch (e) {
+            console.error(e);
+            socket.emit('shop_msg', 'Błąd kodu');
+        }
+    });
+
     socket.on('equip_color', async ({ username, color }) => {
         try {
             const user = await User.findOne({ username });
@@ -791,6 +843,7 @@ function getFavChar(charMap) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
