@@ -556,15 +556,16 @@ io.on('connection', (socket) => {
         if (socket.roomId && rooms[socket.roomId]) {
             const room = rooms[socket.roomId];
             const player = room.players[socket.id];
-            
+
             if (player && !player.reloading && player.ammo > 0) {
                 player.ammo--;
                 io.to(socket.roomId).emit('new_bullet', bulletData);
-                
+
                 // Reload Logic
                 if (player.ammo <= 0) {
                     player.reloading = true;
-                    // Notify client? For now client just counts bullets too or waits
+                    io.to(socket.roomId).emit('player_reload', { id: socket.id, duration: 2000 });
+
                     setTimeout(() => {
                         if (room.players[socket.id]) {
                             room.players[socket.id].ammo = 3;
@@ -686,17 +687,17 @@ function createRoom(p1, p2) {
     const roomData = {
         id: roomId,
         players: {
-            [p1.id]: { 
-                id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, 
-                hp: getCharacterStats(p1.character).hp, 
-                maxHp: getCharacterStats(p1.character).hp, 
+            [p1.id]: {
+                id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username,
+                hp: getCharacterStats(p1.character).hp,
+                maxHp: getCharacterStats(p1.character).hp,
                 nickColor: p1.nickColor, character: p1.character,
                 ammo: 3, maxAmmo: 3, reloading: false
             },
-            [p2.id]: { 
-                id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, 
-                hp: getCharacterStats(p2.character).hp, 
-                maxHp: getCharacterStats(p2.character).hp, 
+            [p2.id]: {
+                id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username,
+                hp: getCharacterStats(p2.character).hp,
+                maxHp: getCharacterStats(p2.character).hp,
                 nickColor: p2.nickColor, character: p2.character,
                 ammo: 3, maxAmmo: 3, reloading: false
             }
@@ -715,15 +716,15 @@ function createRoomWithBot(p1) {
         id: roomId,
         hasBot: true,
         players: {
-            [p1.id]: { 
-                id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, 
-                hp: getCharacterStats(p1.character).hp, 
-                maxHp: getCharacterStats(p1.character).hp, 
+            [p1.id]: {
+                id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username,
+                hp: getCharacterStats(p1.character).hp,
+                maxHp: getCharacterStats(p1.character).hp,
                 nickColor: p1.nickColor, character: p1.character,
                 ammo: 3, maxAmmo: 3, reloading: false
             },
-            [BOT_ID]: { 
-                id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', 
+            [BOT_ID]: {
+                id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI',
                 hp: 50, maxHp: 50, isBot: true, nickColor: '#ff0055', character: 'skobi',
                 ammo: 999, maxAmmo: 999, reloading: false
             }
@@ -749,7 +750,7 @@ function startBotAI(roomId) {
             const dy = target.y - bot.y;
             const dist = Math.sqrt(dx * dx + dy * dy);
             // Bot moves slower too if he is Skobi (which he is by default)
-            const speed = 2.5 * 0.75; 
+            const speed = 2.5 * 0.75;
             if (dist > 5) {
                 bot.x += (dx / dist) * speed;
                 bot.y += (dy / dist) * speed;
