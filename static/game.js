@@ -300,6 +300,13 @@ window.confirmCharacter = () => {
     }
 };
 
+window.showCharInfo = (charId, event) => {
+    event.stopPropagation();
+    if (charId === 'skobi') {
+        alert("Postać: Skobi\nHP: 50\nAtak: 10\nSzybkość: Wolny (75%)\nRzadkość: Rzadki\nZdolność: Magazynek 3 naboje");
+    }
+};
+
 function renderInventory() {
     const list = document.getElementById('inventory-list');
     list.innerHTML = '';
@@ -494,6 +501,12 @@ socket.on('player_hit', data => {
     if (data.targetId === myId) document.getElementById('hp-display').innerText = data.newHp;
 });
 
+socket.on('player_reload', (data) => {
+    if (players[data.id]) {
+        players[data.id].reloadingUntil = Date.now() + data.duration;
+    }
+});
+
 const gameOverScreen = document.getElementById('game-over-screen');
 const resultTitle = document.getElementById('game-result-title');
 const resultMsg = document.getElementById('game-result-msg');
@@ -674,6 +687,20 @@ function draw() {
         ctx.fillStyle = hpPercent > 0.5 ? "#00ff00" : "#ff0000";
         ctx.fillRect(-20, -30, barWidth * hpPercent, 6);
 
+        // --- RELOAD BAR ---
+        if (p.reloadingUntil && p.reloadingUntil > Date.now()) {
+            const timeLeft = p.reloadingUntil - Date.now();
+            const totalTime = 2000; // Hardcoded mostly
+            const pct = Math.max(0, timeLeft / totalTime);
+
+            ctx.fillStyle = "orange";
+            ctx.fillRect(-20, -42, barWidth * pct, 4);
+
+            ctx.fillStyle = "white";
+            ctx.font = "10px sans-serif";
+            ctx.fillText(((timeLeft / 1000).toFixed(1)) + "s", 0, -45);
+        }
+
         ctx.restore();
     });
 
@@ -705,6 +732,7 @@ window.redeemCode = () => {
     socket.emit('redeem_code', { username: myUsername, code });
     input.value = "";
 };
+
 
 
 
