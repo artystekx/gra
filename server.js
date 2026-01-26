@@ -554,7 +554,25 @@ io.on('connection', (socket) => {
     socket.on('shoot', (bulletData) => {
         // Upewniamy się, że gracz jest w pokoju
         if (socket.roomId && rooms[socket.roomId]) {
-            io.to(socket.roomId).emit('new_bullet', bulletData);
+            const room = rooms[socket.roomId];
+            const player = room.players[socket.id];
+            
+            if (player && !player.reloading && player.ammo > 0) {
+                player.ammo--;
+                io.to(socket.roomId).emit('new_bullet', bulletData);
+                
+                // Reload Logic
+                if (player.ammo <= 0) {
+                    player.reloading = true;
+                    // Notify client? For now client just counts bullets too or waits
+                    setTimeout(() => {
+                        if (room.players[socket.id]) {
+                            room.players[socket.id].ammo = 3;
+                            room.players[socket.id].reloading = false;
+                        }
+                    }, 2000); // 2 seconds reload
+                }
+            }
         }
     });
 
@@ -668,8 +686,20 @@ function createRoom(p1, p2) {
     const roomData = {
         id: roomId,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor, character: p1.character },
-            [p2.id]: { id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, hp: 50, maxHp: 50, nickColor: p2.nickColor, character: p2.character }
+            [p1.id]: { 
+                id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, 
+                hp: getCharacterStats(p1.character).hp, 
+                maxHp: getCharacterStats(p1.character).hp, 
+                nickColor: p1.nickColor, character: p1.character,
+                ammo: 3, maxAmmo: 3, reloading: false
+            },
+            [p2.id]: { 
+                id: p2.id, x: 700, y: 300, color: 'magenta', username: p2.username, 
+                hp: getCharacterStats(p2.character).hp, 
+                maxHp: getCharacterStats(p2.character).hp, 
+                nickColor: p2.nickColor, character: p2.character,
+                ammo: 3, maxAmmo: 3, reloading: false
+            }
         }
     };
     rooms[roomId] = roomData;
@@ -685,8 +715,18 @@ function createRoomWithBot(p1) {
         id: roomId,
         hasBot: true,
         players: {
-            [p1.id]: { id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, hp: 50, maxHp: 50, nickColor: p1.nickColor, character: p1.character },
-            [BOT_ID]: { id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', hp: 50, maxHp: 50, isBot: true, nickColor: '#ff0055', character: 'skobi' }
+            [p1.id]: { 
+                id: p1.id, x: 100, y: 300, color: 'cyan', username: p1.username, 
+                hp: getCharacterStats(p1.character).hp, 
+                maxHp: getCharacterStats(p1.character).hp, 
+                nickColor: p1.nickColor, character: p1.character,
+                ammo: 3, maxAmmo: 3, reloading: false
+            },
+            [BOT_ID]: { 
+                id: BOT_ID, x: 700, y: 300, color: '#ff0055', username: 'BOT_AI', 
+                hp: 50, maxHp: 50, isBot: true, nickColor: '#ff0055', character: 'skobi',
+                ammo: 999, maxAmmo: 999, reloading: false
+            }
         }
     };
     rooms[roomId] = roomData;
@@ -708,9 +748,11 @@ function startBotAI(roomId) {
             const dx = target.x - bot.x;
             const dy = target.y - bot.y;
             const dist = Math.sqrt(dx * dx + dy * dy);
+            // Bot moves slower too if he is Skobi (which he is by default)
+            const speed = 2.5 * 0.75; 
             if (dist > 5) {
-                bot.x += (dx / dist) * 2.5;
-                bot.y += (dy / dist) * 2.5;
+                bot.x += (dx / dist) * speed;
+                bot.y += (dy / dist) * speed;
                 io.to(roomId).emit('player_moved', { id: BOT_ID, x: bot.x, y: bot.y });
             }
             if (Math.random() < 0.03) {
@@ -721,6 +763,13 @@ function startBotAI(roomId) {
             }
         }
     }, 50);
+}
+
+function getCharacterStats(charId) {
+    if (charId === 'skobi') {
+        return { hp: 50, damage: 10, speedMultiplier: 0.75 };
+    }
+    return { hp: 50, damage: 10, speedMultiplier: 1.0 };
 }
 
 async function handleGameEnd(winnerId, loserId, winnerChar, loserChar) {
@@ -843,6 +892,7 @@ function getFavChar(charMap) {
 
 const PORT = 3000;
 server.listen(PORT, () => console.log('Server on', PORT));
+
 
 
 
