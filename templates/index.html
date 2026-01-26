@@ -111,7 +111,7 @@
 
             <div style="display:flex; gap:10px; margin-bottom: 15px;">
                 <input type="text" id="promo-code-input" placeholder="Wpisz kod..." style="margin:0;">
-                <button class="primary" onclick="redeemCode()" style="width: auto;">ODEBIERZ</button>
+                <button class="primary" onclick="redeemCode()" style="width: auto;">ODBIERZ</button>
             </div>
 
             <div id="shop-list" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
@@ -147,9 +147,11 @@
                     <img src="/skobi.png" width="64" height="64"
                         style="image-rendering: pixelated; margin-bottom: 10px;">
                     <h3 style="margin: 0; color: #fff;">Skobi</h3>
-                    <p style="font-size: 0.8rem; color: #aaa;">Domyślny żołnierz</p>
-                    <p style="margin: 5px 0 0 0; font-weight: bold; color: yellow;">🏆 <span
-                            id="trophies-skobi">0</span></p>
+                    <p style="font-size: 0.8rem; color: #00ff00; font-weight: bold;">RZADKI</p>
+                    <div style="font-size: 0.8rem; color: #aaa;">
+                        🏆 <span id="trophies-skobi">0</span>
+                    </div>
+                    <button class="primary" style="margin-top:10px; font-size:0.7rem; padding: 5px 10px;" onclick="showCharInfo('skobi', event)">INFO</button>
                 </div>
             </div>
             <button class="primary" id="confirm-char-btn" onclick="confirmCharacter()" disabled>WYBRANA</button>
